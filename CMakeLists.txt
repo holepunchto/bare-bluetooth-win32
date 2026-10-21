@@ -16,12 +16,6 @@ target_sources(
     binding.cc
 )
 
-set_target_properties(
-  ${bare_bluetooth_win32}
-  PROPERTIES
-  CXX_STANDARD 20
-)
-
 target_link_libraries(
   ${bare_bluetooth_win32}
   PRIVATE
