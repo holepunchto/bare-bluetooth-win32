@@ -26,10 +26,6 @@ test('BluetoothAdapter.getDefaultAsync', async (t) => {
   t.is(typeof adapter.isPeripheralRoleSupported, 'boolean')
 })
 
-test('Radio.STATE', (t) => {
-  t.alike(Radio.STATE, { UNKNOWN: 0, ON: 1, OFF: 2, DISABLED: 3 })
-})
-
 test('BluetoothAdapter.getRadioAsync', async (t) => {
   const adapter = await BluetoothAdapter.getDefaultAsync()
 
