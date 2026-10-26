@@ -391,7 +391,7 @@ bare_bluetooth_win32_radio_state(js_env_t *env, js_receiver_t, bare_bluetooth_wi
 }
 
 static void
-bare_bluetooth_win32_radio__on_state_changed(js_env_t *env, js_function_t<void>, bare_bluetooth_win32_radio_t *radio, void *) {
+bare_bluetooth_win32_radio__on_state_changed(js_env_t *env, js_function_t<void, js_receiver_t> function, bare_bluetooth_win32_radio_t *radio, void *) {
   int err;
 
   if (radio->closed) return;
@@ -404,13 +404,7 @@ bare_bluetooth_win32_radio__on_state_changed(js_env_t *env, js_function_t<void>,
   err = js_get_reference_value(env, radio->ctx, &receiver);
   assert(err == 0);
 
-  if (receiver != nullptr) {
-    js_value_t *on_state_changed;
-    err = js_get_named_property(env, receiver, "_onstatechanged", &on_state_changed);
-    assert(err == 0);
-
-    js_call_function(env, receiver, on_state_changed, 0, nullptr, nullptr);
-  }
+  if (receiver != nullptr) js_call_function(env, function, js_receiver_t(receiver));
 
   err = js_close_handle_scope(env, scope);
   assert(err == 0);
@@ -435,7 +429,7 @@ bare_bluetooth_win32_radio__on_events_teardown(js_deferred_teardown_t *, bare_bl
 }
 
 static void
-bare_bluetooth_win32_radio_subscribe(js_env_t *env, js_receiver_t, bare_bluetooth_win32_radio_t *radio, js_object_t ctx) {
+bare_bluetooth_win32_radio_subscribe(js_env_t *env, js_receiver_t, bare_bluetooth_win32_radio_t *radio, js_object_t ctx, js_function_t<void, js_receiver_t> on_state_changed) {
   int err;
 
   if (radio->closed) return;
@@ -444,7 +438,7 @@ bare_bluetooth_win32_radio_subscribe(js_env_t *env, js_receiver_t, bare_bluetoot
     err = js_create_reference(env, static_cast<js_value_t *>(ctx), 0, &radio->ctx);
     assert(err == 0);
 
-    err = js_create_threadsafe_function<bare_bluetooth_win32_radio__on_state_changed, bare_bluetooth_win32_radio__on_events_finalize, bare_bluetooth_win32_radio_t, void>(env, js_function_t<void>(), 0, 1, radio, radio->tsfn);
+    err = js_create_threadsafe_function<bare_bluetooth_win32_radio__on_state_changed, bare_bluetooth_win32_radio__on_events_finalize, bare_bluetooth_win32_radio_t, void>(env, on_state_changed, 0, 1, radio, radio->tsfn);
     assert(err == 0);
 
     radio->owners++;
