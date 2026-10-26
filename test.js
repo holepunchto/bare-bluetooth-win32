@@ -26,6 +26,11 @@ test('BluetoothAdapter.getDefaultAsync', async (t) => {
   t.is(typeof adapter.isPeripheralRoleSupported, 'boolean')
 })
 
+test('Radio and BluetoothAdapter cannot be constructed directly', (t) => {
+  t.exception.all(() => new Radio({}), /cannot be constructed directly/)
+  t.exception.all(() => new BluetoothAdapter({}), /cannot be constructed directly/)
+})
+
 test('BluetoothAdapter.getRadioAsync', async (t) => {
   const adapter = await BluetoothAdapter.getDefaultAsync()
 
