@@ -214,14 +214,34 @@ struct bare_bluetooth_win32_radio_request_t {
 struct bare_bluetooth_win32_radio_t {
   Radio winrt_radio;
   Radio::StateChanged_revoker state_changed;
+  js_ref_t *ctx = nullptr;
   js_threadsafe_function_t *tsfn = nullptr;
   js_deferred_teardown_t *teardown = nullptr;
+  int owners = 1;
   bool closed = false;
 };
 
 static void
+bare_bluetooth_win32_radio__close_events(bare_bluetooth_win32_radio_t *radio) {
+  int err;
+
+  if (radio->closed) return;
+
+  radio->closed = true;
+
+  if (radio->tsfn == nullptr) return;
+
+  radio->state_changed.revoke();
+
+  err = js_release_threadsafe_function(radio->tsfn);
+  assert(err == 0);
+}
+
+static void
 bare_bluetooth_win32_radio__on_wrapper_finalize(js_env_t *, bare_bluetooth_win32_radio_t *radio) {
-  delete radio;
+  bare_bluetooth_win32_radio__close_events(radio);
+
+  if (--radio->owners == 0) delete radio;
 }
 
 static js_object_t
@@ -371,7 +391,7 @@ bare_bluetooth_win32_radio_state(js_env_t *env, js_receiver_t, bare_bluetooth_wi
 }
 
 static void
-bare_bluetooth_win32_radio__on_state_changed(js_env_t *env, js_function_t<void> on_state_changed, bare_bluetooth_win32_radio_t *radio, void *) {
+bare_bluetooth_win32_radio__on_state_changed(js_env_t *env, js_function_t<void>, bare_bluetooth_win32_radio_t *radio, void *) {
   int err;
 
   if (radio->closed) return;
@@ -380,47 +400,54 @@ bare_bluetooth_win32_radio__on_state_changed(js_env_t *env, js_function_t<void> 
   err = js_open_handle_scope(env, &scope);
   assert(err == 0);
 
-  err = js_call_function(env, on_state_changed);
+  js_value_t *receiver;
+  err = js_get_reference_value(env, radio->ctx, &receiver);
   assert(err == 0);
+
+  if (receiver != nullptr) {
+    js_value_t *on_state_changed;
+    err = js_get_named_property(env, receiver, "_onstatechanged", &on_state_changed);
+    assert(err == 0);
+
+    js_call_function(env, receiver, on_state_changed, 0, nullptr, nullptr);
+  }
 
   err = js_close_handle_scope(env, scope);
   assert(err == 0);
 }
 
 static void
-bare_bluetooth_win32_radio__on_events_finalize(js_env_t *, bare_bluetooth_win32_radio_t *radio) {
-  int err = js_finish_teardown_callback(radio->teardown);
-  assert(err == 0);
-}
-
-static void
-bare_bluetooth_win32_radio__close_events(bare_bluetooth_win32_radio_t *radio) {
+bare_bluetooth_win32_radio__on_events_finalize(js_env_t *env, bare_bluetooth_win32_radio_t *radio) {
   int err;
 
-  radio->closed = true;
-  if (radio->tsfn == nullptr) return;
-
-  radio->state_changed.revoke();
-
-  err = js_release_threadsafe_function(radio->tsfn);
+  err = js_delete_reference(env, radio->ctx);
   assert(err == 0);
+
+  err = js_finish_teardown_callback(radio->teardown);
+  assert(err == 0);
+
+  if (--radio->owners == 0) delete radio;
 }
 
 static void
 bare_bluetooth_win32_radio__on_events_teardown(js_deferred_teardown_t *, bare_bluetooth_win32_radio_t *radio) {
-  if (radio->closed) return;
   bare_bluetooth_win32_radio__close_events(radio);
 }
 
 static void
-bare_bluetooth_win32_radio_subscribe(js_env_t *env, js_receiver_t, bare_bluetooth_win32_radio_t *radio, js_function_t<void> on_state_changed) {
+bare_bluetooth_win32_radio_subscribe(js_env_t *env, js_receiver_t, bare_bluetooth_win32_radio_t *radio, js_object_t ctx) {
   int err;
 
   if (radio->closed) return;
 
   if (radio->tsfn == nullptr) {
-    err = js_create_threadsafe_function<bare_bluetooth_win32_radio__on_state_changed, bare_bluetooth_win32_radio__on_events_finalize, bare_bluetooth_win32_radio_t, void>(env, on_state_changed, 0, 1, radio, radio->tsfn);
+    err = js_create_reference(env, static_cast<js_value_t *>(ctx), 0, &radio->ctx);
     assert(err == 0);
+
+    err = js_create_threadsafe_function<bare_bluetooth_win32_radio__on_state_changed, bare_bluetooth_win32_radio__on_events_finalize, bare_bluetooth_win32_radio_t, void>(env, js_function_t<void>(), 0, 1, radio, radio->tsfn);
+    assert(err == 0);
+
+    radio->owners++;
 
     err = js_add_teardown_callback<bare_bluetooth_win32_radio__on_events_teardown>(env, radio, radio->teardown);
     assert(err == 0);
@@ -442,6 +469,9 @@ bare_bluetooth_win32_radio_subscribe(js_env_t *env, js_receiver_t, bare_bluetoot
       js_call_threadsafe_function(claim.get(), js_threadsafe_function_blocking);
     });
   } catch (winrt::hresult_error const &error) {
+    err = js_unref_threadsafe_function(env, radio->tsfn);
+    assert(err == 0);
+
     err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
   }
@@ -461,8 +491,6 @@ bare_bluetooth_win32_radio_unsubscribe(js_env_t *env, js_receiver_t, bare_blueto
 
 static void
 bare_bluetooth_win32_radio_destroy(js_env_t *, js_receiver_t, bare_bluetooth_win32_radio_t *radio) {
-  if (radio->closed) return;
-
   bare_bluetooth_win32_radio__close_events(radio);
 }
 
