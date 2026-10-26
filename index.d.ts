@@ -1,3 +1,5 @@
+import { EventEmitter, EventMap } from 'bare-events'
+
 export class BluetoothAdapter {
   readonly deviceId: string
   readonly bluetoothAddress: bigint
@@ -10,7 +12,11 @@ export class BluetoothAdapter {
   getRadioAsync(): Promise<Radio | null>
 }
 
-export class Radio {
+export interface RadioEventMap extends EventMap {
+  stateChanged: []
+}
+
+export class Radio extends EventEmitter<RadioEventMap> {
   static readonly STATE: {
     readonly UNKNOWN: number
     readonly ON: number
@@ -19,4 +25,8 @@ export class Radio {
   }
 
   readonly state: number
+
+  destroy(): void
+
+  [Symbol.dispose](): void
 }
