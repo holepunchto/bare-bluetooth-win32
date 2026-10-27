@@ -34,6 +34,9 @@
     "url": "https://github.com/holepunchto/bare-bluetooth-win32/issues"
   },
   "homepage": "https://github.com/holepunchto/bare-bluetooth-win32#readme",
+  "dependencies": {
+    "bare-events": "^2.8.2"
+  },
   "devDependencies": {
     "brittle": "^3.18.0",
     "cmake-bare": "^1.6.5",
