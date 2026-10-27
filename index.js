@@ -1,1 +1,1 @@
-require('./binding')
+exports.BluetoothAdapter = require('./lib/bluetooth-adapter')
