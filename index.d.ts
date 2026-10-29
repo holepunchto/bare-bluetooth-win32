@@ -31,12 +31,49 @@ export class Radio extends EventEmitter<RadioEventMap> {
   [Symbol.dispose](): void
 }
 
+export interface BluetoothLEAdvertisement {
+  localName: string
+  serviceUuids: string[]
+  flags: number | null
+}
+
 export interface BluetoothLEAdvertisementReceived {
   bluetoothAddress: bigint
   bluetoothAddressType: number
   rawSignalStrengthInDBm: number
   advertisementType: number
   timestamp: number
+  transmitPowerLevelInDBm: number | null
+  isAnonymous: boolean
+  isConnectable: boolean
+  isScannable: boolean
+  isDirected: boolean
+  isScanResponse: boolean
+  advertisement: BluetoothLEAdvertisement
+}
+
+export const BluetoothAddressType: {
+  readonly PUBLIC: number
+  readonly RANDOM: number
+  readonly UNSPECIFIED: number
+}
+
+export const BluetoothLEAdvertisementType: {
+  readonly CONNECTABLE_UNDIRECTED: number
+  readonly CONNECTABLE_DIRECTED: number
+  readonly SCANNABLE_UNDIRECTED: number
+  readonly NON_CONNECTABLE_UNDIRECTED: number
+  readonly SCAN_RESPONSE: number
+  readonly EXTENDED: number
+}
+
+export const BluetoothLEAdvertisementFlags: {
+  readonly NONE: number
+  readonly LIMITED_DISCOVERABLE_MODE: number
+  readonly GENERAL_DISCOVERABLE_MODE: number
+  readonly CLASSIC_NOT_SUPPORTED: number
+  readonly DUAL_MODE_CONTROLLER_CAPABLE: number
+  readonly DUAL_MODE_HOST_CAPABLE: number
 }
 
 export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {

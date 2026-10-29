@@ -11,11 +11,11 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-The addon builds and loads. No Bluetooth APIs are exposed yet.
+`BluetoothAdapter`, `Radio` and `BluetoothLEAdvertisementWatcher`, with its `'received'` advertisement data in progress (#3).
 
 ## Building
 
-Requires Windows 10 or later, and Visual Studio with the C++ workload and the Windows SDK, which includes the C++/WinRT headers.
+Requires Windows 10 version 2004 (build 19041) or later, and Visual Studio with the C++ workload and the Windows SDK 10.0.19041.0 or later, which includes the C++/WinRT headers.
 
 ```console
 npm i

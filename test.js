@@ -1,5 +1,12 @@
 const test = require('brittle')
-const { BluetoothAdapter, Radio, BluetoothLEAdvertisementWatcher } = require('.')
+const {
+  BluetoothAdapter,
+  Radio,
+  BluetoothLEAdvertisementWatcher,
+  BluetoothAddressType,
+  BluetoothLEAdvertisementType,
+  BluetoothLEAdvertisementFlags
+} = require('.')
 
 test('addon loads', (t) => {
   const binding = require('./binding')
@@ -179,6 +186,51 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
   t.is(typeof event.rawSignalStrengthInDBm, 'number')
   t.is(typeof event.advertisementType, 'number')
   t.ok(Math.abs(event.timestamp - Date.now()) < 60000)
+
+  t.ok(event.transmitPowerLevelInDBm === null || typeof event.transmitPowerLevelInDBm === 'number')
+
+  for (const name of [
+    'isAnonymous',
+    'isConnectable',
+    'isScannable',
+    'isDirected',
+    'isScanResponse'
+  ]) {
+    t.is(typeof event[name], 'boolean', name)
+  }
+
+  const { advertisement } = event
+
+  t.is(typeof advertisement.localName, 'string')
+  t.ok(Array.isArray(advertisement.serviceUuids))
+  t.ok(
+    advertisement.serviceUuids.every((uuid) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uuid)
+    )
+  )
+  t.ok(advertisement.flags === null || typeof advertisement.flags === 'number')
+})
+
+test('BluetoothAddressType, BluetoothLEAdvertisementType and BluetoothLEAdvertisementFlags', (t) => {
+  t.alike(BluetoothAddressType, { PUBLIC: 0, RANDOM: 1, UNSPECIFIED: 2 })
+
+  t.alike(BluetoothLEAdvertisementType, {
+    CONNECTABLE_UNDIRECTED: 0,
+    CONNECTABLE_DIRECTED: 1,
+    SCANNABLE_UNDIRECTED: 2,
+    NON_CONNECTABLE_UNDIRECTED: 3,
+    SCAN_RESPONSE: 4,
+    EXTENDED: 5
+  })
+
+  t.alike(BluetoothLEAdvertisementFlags, {
+    NONE: 0,
+    LIMITED_DISCOVERABLE_MODE: 1,
+    GENERAL_DISCOVERABLE_MODE: 2,
+    CLASSIC_NOT_SUPPORTED: 4,
+    DUAL_MODE_CONTROLLER_CAPABLE: 8,
+    DUAL_MODE_HOST_CAPABLE: 16
+  })
 })
 
 test('BluetoothLEAdvertisementWatcher destroy', (t) => {
