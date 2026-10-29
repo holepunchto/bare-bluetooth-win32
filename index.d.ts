@@ -30,3 +30,44 @@ export class Radio extends EventEmitter<RadioEventMap> {
 
   [Symbol.dispose](): void
 }
+
+export interface BluetoothLEAdvertisementReceived {
+  bluetoothAddress: bigint
+  bluetoothAddressType: number
+  rawSignalStrengthInDBm: number
+  advertisementType: number
+  timestamp: number
+}
+
+export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
+  received: [event: BluetoothLEAdvertisementReceived]
+  stopped: [error: number]
+}
+
+export class BluetoothLEAdvertisementWatcher extends EventEmitter<BluetoothLEAdvertisementWatcherEventMap> {
+  static readonly STATUS: {
+    readonly CREATED: number
+    readonly STARTED: number
+    readonly STOPPING: number
+    readonly STOPPED: number
+    readonly ABORTED: number
+  }
+
+  static readonly SCANNING_MODE: {
+    readonly PASSIVE: number
+    readonly ACTIVE: number
+    readonly NONE: number
+  }
+
+  readonly status: number
+
+  scanningMode: number
+
+  start(): void
+
+  stop(): void
+
+  destroy(): void
+
+  [Symbol.dispose](): void
+}
