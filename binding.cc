@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include <winrt/windows.devices.bluetooth.advertisement.h>
 #include <winrt/windows.devices.bluetooth.h>
@@ -47,7 +48,10 @@ static std::string
 bare_bluetooth_win32__uuid_to_string(winrt::guid const &uuid) {
   auto string = winrt::to_string(winrt::to_hstring(uuid));
 
-  return string.substr(1, string.size() - 2);
+  string.pop_back();
+  string.erase(0, 1);
+
+  return string;
 }
 
 struct bare_bluetooth_win32_adapter_t {
@@ -586,36 +590,24 @@ bare_bluetooth_win32_watcher__on_received(js_env_t *env, js_function_t<void, js_
   assert(err == 0);
 
   if (receiver != nullptr) {
-    js_value_t *transmit_power_level_in_dbm;
-    if (event->transmit_power_level_in_dbm) err = js_create_int32(env, *event->transmit_power_level_in_dbm, &transmit_power_level_in_dbm);
-    else err = js_get_null(env, &transmit_power_level_in_dbm);
-    assert(err == 0);
-
     js_value_t *flags;
     if (event->flags) err = js_create_int32(env, *event->flags, &flags);
     else err = js_get_null(env, &flags);
     assert(err == 0);
 
-    js_array_t service_uuids;
-    err = js_create_array(env, event->service_uuids.size(), service_uuids);
-    assert(err == 0);
-
-    for (uint32_t i = 0; i < event->service_uuids.size(); i++) {
-      err = js_set_element(env, service_uuids, i, event->service_uuids[i]);
-      assert(err == 0);
-    }
-
     js_object_t advertisement;
-    err = js_create_object(env, advertisement);
+    err = js_create_object(
+      env,
+      advertisement,
+      js_property_t("localName", event->local_name),
+      js_property_t("serviceUuids", std::move(event->service_uuids)),
+      js_property_t("flags", js_handle_t(flags))
+    );
     assert(err == 0);
 
-    err = js_set_property(env, advertisement, "localName", event->local_name);
-    assert(err == 0);
-
-    err = js_set_property(env, advertisement, "serviceUuids", service_uuids);
-    assert(err == 0);
-
-    err = js_set_property(env, advertisement, "flags", js_handle_t(flags));
+    js_value_t *transmit_power_level_in_dbm;
+    if (event->transmit_power_level_in_dbm) err = js_create_int32(env, *event->transmit_power_level_in_dbm, &transmit_power_level_in_dbm);
+    else err = js_get_null(env, &transmit_power_level_in_dbm);
     assert(err == 0);
 
     js_object_t received;
@@ -627,18 +619,14 @@ bare_bluetooth_win32_watcher__on_received(js_env_t *env, js_function_t<void, js_
       js_property_t("rawSignalStrengthInDBm", event->raw_signal_strength_in_dbm),
       js_property_t("advertisementType", event->advertisement_type),
       js_property_t("timestamp", event->timestamp),
+      js_property_t("transmitPowerLevelInDBm", js_handle_t(transmit_power_level_in_dbm)),
       js_property_t("isAnonymous", event->is_anonymous),
       js_property_t("isConnectable", event->is_connectable),
       js_property_t("isScannable", event->is_scannable),
       js_property_t("isDirected", event->is_directed),
-      js_property_t("isScanResponse", event->is_scan_response)
+      js_property_t("isScanResponse", event->is_scan_response),
+      js_property_t("advertisement", advertisement)
     );
-    assert(err == 0);
-
-    err = js_set_property(env, received, "transmitPowerLevelInDBm", js_handle_t(transmit_power_level_in_dbm));
-    assert(err == 0);
-
-    err = js_set_property(env, received, "advertisement", advertisement);
     assert(err == 0);
 
     js_call_function(env, function, js_receiver_t(receiver), received);

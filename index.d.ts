@@ -52,29 +52,7 @@ export interface BluetoothLEAdvertisementReceived {
   advertisement: BluetoothLEAdvertisement
 }
 
-export const BluetoothAddressType: {
-  readonly PUBLIC: number
-  readonly RANDOM: number
-  readonly UNSPECIFIED: number
-}
-
-export const BluetoothLEAdvertisementType: {
-  readonly CONNECTABLE_UNDIRECTED: number
-  readonly CONNECTABLE_DIRECTED: number
-  readonly SCANNABLE_UNDIRECTED: number
-  readonly NON_CONNECTABLE_UNDIRECTED: number
-  readonly SCAN_RESPONSE: number
-  readonly EXTENDED: number
-}
-
-export const BluetoothLEAdvertisementFlags: {
-  readonly NONE: number
-  readonly LIMITED_DISCOVERABLE_MODE: number
-  readonly GENERAL_DISCOVERABLE_MODE: number
-  readonly CLASSIC_NOT_SUPPORTED: number
-  readonly DUAL_MODE_CONTROLLER_CAPABLE: number
-  readonly DUAL_MODE_HOST_CAPABLE: number
-}
+export * as constants from './lib/constants'
 
 export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
   received: [event: BluetoothLEAdvertisementReceived]
