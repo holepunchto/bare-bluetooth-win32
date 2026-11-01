@@ -31,10 +31,16 @@ export class Radio extends EventEmitter<RadioEventMap> {
   [Symbol.dispose](): void
 }
 
+export interface BluetoothLEAdvertisementDataSection {
+  dataType: number
+  data: Uint8Array
+}
+
 export interface BluetoothLEAdvertisement {
   localName: string
   serviceUuids: string[]
   flags: number | null
+  dataSections: BluetoothLEAdvertisementDataSection[]
 }
 
 export interface BluetoothLEAdvertisementReceived {

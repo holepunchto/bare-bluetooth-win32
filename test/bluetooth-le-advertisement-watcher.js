@@ -1,5 +1,5 @@
 const test = require('brittle')
-const { BluetoothLEAdvertisementWatcher } = require('..')
+const { BluetoothLEAdvertisementWatcher, constants } = require('..')
 
 test('BluetoothLEAdvertisementWatcher defaults', (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
@@ -69,6 +69,26 @@ test('BluetoothLEAdvertisementWatcher start while stopping throws', async (t) =>
   t.is(typeof (await stopped), 'number')
 })
 
+test('BluetoothLEAdvertisementWatcher start before stopped throws', async (t) => {
+  using watcher = new BluetoothLEAdvertisementWatcher()
+
+  const { STARTED, STOPPING } = BluetoothLEAdvertisementWatcher.STATUS
+
+  const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
+
+  if (!(await startWatcher(t, watcher))) return
+
+  watcher.stop()
+
+  const deadline = Date.now() + 2000
+  while ((watcher.status === STARTED || watcher.status === STOPPING) && Date.now() < deadline) {
+    // no await: the queued 'stopped' must not run yet
+  }
+
+  t.exception(() => watcher.start(), /stopping/)
+  t.is(typeof (await stopped), 'number')
+})
+
 test('BluetoothLEAdvertisementWatcher received', async (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
@@ -123,6 +143,23 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
   t.test('advertisement.flags', (t) =>
     t.ok(advertisement.flags === null || typeof advertisement.flags === 'number')
   )
+  t.test('advertisement.dataSections', (t) => {
+    t.ok(Array.isArray(advertisement.dataSections))
+
+    if (advertisement.dataSections.length === 0) t.comment('no data sections in this advertisement')
+
+    for (const { dataType, data } of advertisement.dataSections) {
+      t.ok(Number.isInteger(dataType) && dataType >= 0 && dataType <= 255)
+      t.ok(data instanceof Uint8Array)
+    }
+  })
+  t.test('advertisement.flags matches its FLAGS section', (t) => {
+    const section = advertisement.dataSections.find(
+      ({ dataType }) => dataType === constants.advertisementDataType.FLAGS
+    )
+
+    t.is(section && section.data.length > 0 ? section.data[0] : null, advertisement.flags)
+  })
 })
 
 test('BluetoothLEAdvertisementWatcher destroy', (t) => {

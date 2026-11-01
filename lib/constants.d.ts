@@ -24,3 +24,29 @@ export const advertisementFlags: {
   readonly DUAL_MODE_CONTROLLER_CAPABLE: number
   readonly DUAL_MODE_HOST_CAPABLE: number
 }
+
+/** WinRT's BluetoothLEAdvertisementDataTypes, the dataType of each data section */
+export const advertisementDataType: {
+  readonly FLAGS: number
+  readonly INCOMPLETE_SERVICE_16BIT_UUIDS: number
+  readonly COMPLETE_SERVICE_16BIT_UUIDS: number
+  readonly INCOMPLETE_SERVICE_32BIT_UUIDS: number
+  readonly COMPLETE_SERVICE_32BIT_UUIDS: number
+  readonly INCOMPLETE_SERVICE_128BIT_UUIDS: number
+  readonly COMPLETE_SERVICE_128BIT_UUIDS: number
+  readonly SHORTENED_LOCAL_NAME: number
+  readonly COMPLETE_LOCAL_NAME: number
+  readonly TX_POWER_LEVEL: number
+  readonly PERIPHERAL_CONNECTION_INTERVAL_RANGE: number
+  readonly SERVICE_SOLICITATION_16BIT_UUIDS: number
+  readonly SERVICE_SOLICITATION_32BIT_UUIDS: number
+  readonly SERVICE_SOLICITATION_128BIT_UUIDS: number
+  readonly SERVICE_DATA_16BIT_UUIDS: number
+  readonly SERVICE_DATA_32BIT_UUIDS: number
+  readonly SERVICE_DATA_128BIT_UUIDS: number
+  readonly PUBLIC_TARGET_ADDRESS: number
+  readonly RANDOM_TARGET_ADDRESS: number
+  readonly APPEARANCE: number
+  readonly ADVERTISING_INTERVAL: number
+  readonly MANUFACTURER_SPECIFIC_DATA: number
+}
