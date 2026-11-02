@@ -14,6 +14,7 @@
 #include <winrt/windows.devices.radios.h>
 #include <winrt/windows.foundation.collections.h>
 #include <winrt/windows.foundation.h>
+#include <winrt/windows.foundation.metadata.h>
 
 using namespace winrt::Windows::Devices::Bluetooth;
 using namespace winrt::Windows::Devices::Bluetooth::Advertisement;
@@ -710,6 +711,13 @@ bare_bluetooth_win32_watcher_init(js_env_t *env, js_receiver_t, js_object_t ctx,
   BluetoothLEAdvertisementWatcher winrt_watcher{nullptr};
 
   try {
+    if (!Metadata::ApiInformation::IsApiContractPresent(L"Windows.Foundation.UniversalApiContract", 10)) {
+      err = js_throw_error(env, nullptr, "BluetoothLEAdvertisementWatcher requires Windows 10 version 2004 (build 19041) or later");
+      assert(err == 0);
+
+      return wrapper;
+    }
+
     winrt_watcher = BluetoothLEAdvertisementWatcher();
   } catch (winrt::hresult_error const &error) {
     err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());

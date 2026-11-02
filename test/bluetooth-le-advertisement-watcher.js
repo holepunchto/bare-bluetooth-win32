@@ -1,18 +1,22 @@
 const test = require('brittle')
 const { BluetoothLEAdvertisementWatcher } = require('..')
 
-test('BluetoothLEAdvertisementWatcher status and scanningMode', (t) => {
+test('BluetoothLEAdvertisementWatcher defaults', (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
   t.is(watcher.status, BluetoothLEAdvertisementWatcher.STATUS.CREATED)
   t.is(watcher.scanningMode, BluetoothLEAdvertisementWatcher.SCANNING_MODE.PASSIVE)
+})
+
+test('BluetoothLEAdvertisementWatcher scanningMode getter and setter', (t) => {
+  using watcher = new BluetoothLEAdvertisementWatcher()
 
   watcher.scanningMode = BluetoothLEAdvertisementWatcher.SCANNING_MODE.ACTIVE
 
   t.is(watcher.scanningMode, BluetoothLEAdvertisementWatcher.SCANNING_MODE.ACTIVE)
 })
 
-function tryStart(t, watcher) {
+async function startWatcher(t, watcher) {
   try {
     watcher.start()
   } catch (err) {
@@ -24,19 +28,21 @@ function tryStart(t, watcher) {
     return false
   }
 
+  while (watcher.status === BluetoothLEAdvertisementWatcher.STATUS.CREATED) {
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  }
+
   return true
 }
 
 test('BluetoothLEAdvertisementWatcher start, stop and stopped', async (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
-  const { CREATED, STOPPED, ABORTED } = BluetoothLEAdvertisementWatcher.STATUS
+  const { STOPPED, ABORTED } = BluetoothLEAdvertisementWatcher.STATUS
 
   const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
 
-  if (!tryStart(t, watcher)) return
-
-  while (watcher.status === CREATED) await new Promise((resolve) => setTimeout(resolve, 1))
+  if (!(await startWatcher(t, watcher))) return
 
   watcher.stop()
 
@@ -49,13 +55,11 @@ test('BluetoothLEAdvertisementWatcher start, stop and stopped', async (t) => {
 test('BluetoothLEAdvertisementWatcher start while stopping throws', async (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
-  const { CREATED, STOPPING } = BluetoothLEAdvertisementWatcher.STATUS
+  const { STOPPING } = BluetoothLEAdvertisementWatcher.STATUS
 
   const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
 
-  if (!tryStart(t, watcher)) return
-
-  while (watcher.status === CREATED) await new Promise((resolve) => setTimeout(resolve, 1))
+  if (!(await startWatcher(t, watcher))) return
 
   watcher.stop()
 
@@ -68,12 +72,10 @@ test('BluetoothLEAdvertisementWatcher start while stopping throws', async (t) =>
 test('BluetoothLEAdvertisementWatcher received', async (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
-  const { CREATED } = BluetoothLEAdvertisementWatcher.STATUS
-
   const received = new Promise((resolve) => watcher.once('received', resolve))
   const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
 
-  if (!tryStart(t, watcher)) return
+  if (!(await startWatcher(t, watcher))) return
 
   let timer
   const event = await Promise.race([
@@ -81,8 +83,6 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
     new Promise((resolve) => (timer = setTimeout(resolve, 5000, null)))
   ])
   clearTimeout(timer)
-
-  while (watcher.status === CREATED) await new Promise((resolve) => setTimeout(resolve, 1))
 
   watcher.stop()
 

@@ -1,7 +1,7 @@
 const test = require('brittle')
 const { BluetoothAdapter, Radio } = require('..')
 
-test('Radio stateChanged and destroy', async (t) => {
+test('Radio destroy cleans up stateChanged subscriptions', async (t) => {
   const adapter = await BluetoothAdapter.getDefaultAsync()
 
   if (adapter === null) {
@@ -18,16 +18,18 @@ test('Radio stateChanged and destroy', async (t) => {
 
   const onstatechanged = () => {}
 
+  // Subscribe, unsubscribe, subscribe again: native follows the listener count.
   radio.on('stateChanged', onstatechanged)
   radio.off('stateChanged', onstatechanged)
   radio.on('stateChanged', onstatechanged)
 
   radio.destroy()
-  radio.destroy()
+  radio.destroy() // a second destroy() does nothing
 
-  t.is(radio.listenerCount('stateChanged'), 0)
-  t.ok(Object.values(Radio.STATE).includes(radio.state))
+  t.is(radio.listenerCount('stateChanged'), 0, 'destroy() removes the stateChanged listeners')
+  t.ok(Object.values(Radio.STATE).includes(radio.state), 'state is still readable after destroy()')
 
+  // A listener added after destroy() doesn't subscribe again.
   radio.on('stateChanged', onstatechanged)
   radio[Symbol.dispose]()
 })
