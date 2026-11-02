@@ -5,10 +5,14 @@
 #include <js.h>
 #include <jstl.h>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 #include <winrt/windows.devices.bluetooth.advertisement.h>
 #include <winrt/windows.devices.bluetooth.h>
 #include <winrt/windows.devices.radios.h>
+#include <winrt/windows.foundation.collections.h>
 #include <winrt/windows.foundation.h>
 
 using namespace winrt::Windows::Devices::Bluetooth;
@@ -38,6 +42,16 @@ struct bare_bluetooth_win32_adapter_request_t {
 static std::string
 bare_bluetooth_win32__error_message(winrt::hresult_error const &error) {
   return std::format("{} (0x{:08X})", winrt::to_string(error.message()), uint32_t(error.code().value));
+}
+
+static std::string
+bare_bluetooth_win32__uuid_to_string(winrt::guid const &uuid) {
+  auto string = winrt::to_string(winrt::to_hstring(uuid));
+
+  string.pop_back();
+  string.erase(0, 1);
+
+  return string;
 }
 
 struct bare_bluetooth_win32_adapter_t {
@@ -492,11 +506,20 @@ bare_bluetooth_win32_radio_destroy(js_env_t *, js_receiver_t, bare_bluetooth_win
 }
 
 struct bare_bluetooth_win32_watcher_received_t {
-  uint64_t bluetooth_address;
-  int32_t bluetooth_address_type;
-  int32_t raw_signal_strength_in_dbm;
-  int32_t advertisement_type;
-  double timestamp;
+  uint64_t bluetooth_address = 0;
+  int32_t bluetooth_address_type = 0;
+  int32_t raw_signal_strength_in_dbm = 0;
+  int32_t advertisement_type = 0;
+  double timestamp = 0;
+  std::optional<int32_t> transmit_power_level_in_dbm;
+  bool is_anonymous = false;
+  bool is_connectable = false;
+  bool is_scannable = false;
+  bool is_directed = false;
+  bool is_scan_response = false;
+  std::string local_name;
+  std::vector<std::string> service_uuids;
+  std::optional<int32_t> flags;
 };
 
 struct bare_bluetooth_win32_watcher_stopped_t {
@@ -567,6 +590,26 @@ bare_bluetooth_win32_watcher__on_received(js_env_t *env, js_function_t<void, js_
   assert(err == 0);
 
   if (receiver != nullptr) {
+    js_value_t *flags;
+    if (event->flags) err = js_create_int32(env, *event->flags, &flags);
+    else err = js_get_null(env, &flags);
+    assert(err == 0);
+
+    js_object_t advertisement;
+    err = js_create_object(
+      env,
+      advertisement,
+      js_property_t("localName", event->local_name),
+      js_property_t("serviceUuids", std::move(event->service_uuids)),
+      js_property_t("flags", js_handle_t(flags))
+    );
+    assert(err == 0);
+
+    js_value_t *transmit_power_level_in_dbm;
+    if (event->transmit_power_level_in_dbm) err = js_create_int32(env, *event->transmit_power_level_in_dbm, &transmit_power_level_in_dbm);
+    else err = js_get_null(env, &transmit_power_level_in_dbm);
+    assert(err == 0);
+
     js_object_t received;
     err = js_create_object(
       env,
@@ -575,7 +618,14 @@ bare_bluetooth_win32_watcher__on_received(js_env_t *env, js_function_t<void, js_
       js_property_t("bluetoothAddressType", event->bluetooth_address_type),
       js_property_t("rawSignalStrengthInDBm", event->raw_signal_strength_in_dbm),
       js_property_t("advertisementType", event->advertisement_type),
-      js_property_t("timestamp", event->timestamp)
+      js_property_t("timestamp", event->timestamp),
+      js_property_t("transmitPowerLevelInDBm", js_handle_t(transmit_power_level_in_dbm)),
+      js_property_t("isAnonymous", event->is_anonymous),
+      js_property_t("isConnectable", event->is_connectable),
+      js_property_t("isScannable", event->is_scannable),
+      js_property_t("isDirected", event->is_directed),
+      js_property_t("isScanResponse", event->is_scan_response),
+      js_property_t("advertisement", advertisement)
     );
     assert(err == 0);
 
@@ -712,16 +762,40 @@ bare_bluetooth_win32_watcher_init(js_env_t *env, js_receiver_t, js_object_t ctx,
 
   try {
     watcher->received_revoker = watcher->winrt_watcher.Received(winrt::auto_revoke, [received_claim](BluetoothLEAdvertisementWatcher const &, BluetoothLEAdvertisementReceivedEventArgs const &args) {
-      auto *event = new bare_bluetooth_win32_watcher_received_t{
-        args.BluetoothAddress(),
-        int32_t(args.BluetoothAddressType()),
-        int32_t(args.RawSignalStrengthInDBm()),
-        int32_t(args.AdvertisementType()),
-        double(std::chrono::duration_cast<std::chrono::milliseconds>(winrt::clock::to_sys(args.Timestamp()).time_since_epoch()).count()),
-      };
+      auto event = std::make_unique<bare_bluetooth_win32_watcher_received_t>();
 
-      int err = js_call_threadsafe_function(received_claim.get(), event, js_threadsafe_function_nonblocking);
-      if (err < 0) delete event;
+      try {
+        event->bluetooth_address = args.BluetoothAddress();
+        event->bluetooth_address_type = int32_t(args.BluetoothAddressType());
+        event->raw_signal_strength_in_dbm = int32_t(args.RawSignalStrengthInDBm());
+        event->advertisement_type = int32_t(args.AdvertisementType());
+        event->timestamp = double(std::chrono::duration_cast<std::chrono::milliseconds>(winrt::clock::to_sys(args.Timestamp()).time_since_epoch()).count());
+
+        auto transmit_power_level_in_dbm = args.TransmitPowerLevelInDBm();
+        if (transmit_power_level_in_dbm) event->transmit_power_level_in_dbm = int32_t(transmit_power_level_in_dbm.Value());
+
+        event->is_anonymous = args.IsAnonymous();
+        event->is_connectable = args.IsConnectable();
+        event->is_scannable = args.IsScannable();
+        event->is_directed = args.IsDirected();
+        event->is_scan_response = args.IsScanResponse();
+
+        auto advertisement = args.Advertisement();
+
+        event->local_name = winrt::to_string(advertisement.LocalName());
+
+        for (auto const &uuid : advertisement.ServiceUuids()) {
+          event->service_uuids.push_back(bare_bluetooth_win32__uuid_to_string(uuid));
+        }
+
+        auto flags = advertisement.Flags();
+        if (flags) event->flags = int32_t(flags.Value());
+      } catch (winrt::hresult_error const &) {
+        return;
+      }
+
+      int err = js_call_threadsafe_function(received_claim.get(), event.get(), js_threadsafe_function_nonblocking);
+      if (err == 0) event.release();
     });
 
     watcher->stopped_revoker = watcher->winrt_watcher.Stopped(winrt::auto_revoke, [stopped_claim](BluetoothLEAdvertisementWatcher const &, BluetoothLEAdvertisementWatcherStoppedEventArgs const &args) {
@@ -872,6 +946,21 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("SCANNING_MODE_PASSIVE", BluetoothLEScanningMode::Passive)
   V("SCANNING_MODE_ACTIVE", BluetoothLEScanningMode::Active)
   V("SCANNING_MODE_NONE", BluetoothLEScanningMode::None)
+  V("ADDRESS_TYPE_PUBLIC", BluetoothAddressType::Public)
+  V("ADDRESS_TYPE_RANDOM", BluetoothAddressType::Random)
+  V("ADDRESS_TYPE_UNSPECIFIED", BluetoothAddressType::Unspecified)
+  V("ADVERTISEMENT_TYPE_CONNECTABLE_UNDIRECTED", BluetoothLEAdvertisementType::ConnectableUndirected)
+  V("ADVERTISEMENT_TYPE_CONNECTABLE_DIRECTED", BluetoothLEAdvertisementType::ConnectableDirected)
+  V("ADVERTISEMENT_TYPE_SCANNABLE_UNDIRECTED", BluetoothLEAdvertisementType::ScannableUndirected)
+  V("ADVERTISEMENT_TYPE_NON_CONNECTABLE_UNDIRECTED", BluetoothLEAdvertisementType::NonConnectableUndirected)
+  V("ADVERTISEMENT_TYPE_SCAN_RESPONSE", BluetoothLEAdvertisementType::ScanResponse)
+  V("ADVERTISEMENT_TYPE_EXTENDED", BluetoothLEAdvertisementType::Extended)
+  V("ADVERTISEMENT_FLAGS_NONE", BluetoothLEAdvertisementFlags::None)
+  V("ADVERTISEMENT_FLAGS_LIMITED_DISCOVERABLE_MODE", BluetoothLEAdvertisementFlags::LimitedDiscoverableMode)
+  V("ADVERTISEMENT_FLAGS_GENERAL_DISCOVERABLE_MODE", BluetoothLEAdvertisementFlags::GeneralDiscoverableMode)
+  V("ADVERTISEMENT_FLAGS_CLASSIC_NOT_SUPPORTED", BluetoothLEAdvertisementFlags::ClassicNotSupported)
+  V("ADVERTISEMENT_FLAGS_DUAL_MODE_CONTROLLER_CAPABLE", BluetoothLEAdvertisementFlags::DualModeControllerCapable)
+  V("ADVERTISEMENT_FLAGS_DUAL_MODE_HOST_CAPABLE", BluetoothLEAdvertisementFlags::DualModeHostCapable)
 #undef V
 
   return exports;

@@ -31,13 +31,28 @@ export class Radio extends EventEmitter<RadioEventMap> {
   [Symbol.dispose](): void
 }
 
+export interface BluetoothLEAdvertisement {
+  localName: string
+  serviceUuids: string[]
+  flags: number | null
+}
+
 export interface BluetoothLEAdvertisementReceived {
   bluetoothAddress: bigint
   bluetoothAddressType: number
   rawSignalStrengthInDBm: number
   advertisementType: number
   timestamp: number
+  transmitPowerLevelInDBm: number | null
+  isAnonymous: boolean
+  isConnectable: boolean
+  isScannable: boolean
+  isDirected: boolean
+  isScanResponse: boolean
+  advertisement: BluetoothLEAdvertisement
 }
+
+export * as constants from './lib/constants'
 
 export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
   received: [event: BluetoothLEAdvertisementReceived]
