@@ -143,6 +143,7 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
   t.test('advertisement.flags', (t) =>
     t.ok(advertisement.flags === null || typeof advertisement.flags === 'number')
   )
+
   t.test('advertisement.dataSections', (t) => {
     t.ok(Array.isArray(advertisement.dataSections))
 
@@ -153,6 +154,7 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
       t.ok(data instanceof Uint8Array)
     }
   })
+
   t.test('advertisement.flags matches its FLAGS section', (t) => {
     const section = advertisement.dataSections.find(
       ({ dataType }) => dataType === constants.advertisementDataType.FLAGS
@@ -160,6 +162,133 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
 
     t.is(section && section.data.length > 0 ? section.data[0] : null, advertisement.flags)
   })
+})
+
+const EMPTY = {
+  advertisement: {
+    localName: '',
+    serviceUuids: [],
+    flags: null,
+    manufacturerData: [],
+    dataSections: []
+  },
+  bytePatterns: []
+}
+
+const { GENERAL_DISCOVERABLE_MODE, CLASSIC_NOT_SUPPORTED } = constants.advertisementFlags
+const { SERVICE_DATA_16BIT_UUIDS, MANUFACTURER_SPECIFIC_DATA } = constants.advertisementDataType
+
+function full() {
+  return {
+    advertisement: {
+      localName: 'LP',
+      serviceUuids: ['0000A501-0000-1000-8000-00805F9B34FB'],
+      flags: GENERAL_DISCOVERABLE_MODE | CLASSIC_NOT_SUPPORTED,
+      manufacturerData: [{ companyId: 0x004c, data: Uint8Array.of(0x10, 0x05) }],
+      dataSections: [{ dataType: SERVICE_DATA_16BIT_UUIDS, data: Uint8Array.of(0xf1, 0xfc, 0x01) }]
+    },
+    bytePatterns: [
+      { dataType: MANUFACTURER_SPECIFIC_DATA, offset: 0, data: Uint8Array.of(0x4c, 0x00) }
+    ]
+  }
+}
+
+test('BluetoothLEAdvertisementWatcher advertisementFilter round-trip', (t) => {
+  using watcher = new BluetoothLEAdvertisementWatcher()
+
+  watcher.advertisementFilter = full()
+
+  const { advertisement, bytePatterns } = watcher.advertisementFilter
+
+  t.test('localName', (t) => t.is(advertisement.localName, 'LP'))
+  t.test('serviceUuids, lowercased', (t) =>
+    t.alike(advertisement.serviceUuids, ['0000a501-0000-1000-8000-00805f9b34fb'])
+  )
+  t.test('flags', (t) =>
+    t.is(advertisement.flags, GENERAL_DISCOVERABLE_MODE | CLASSIC_NOT_SUPPORTED)
+  )
+  t.test('manufacturerData', (t) =>
+    t.alike(advertisement.manufacturerData, [
+      { companyId: 0x004c, data: Uint8Array.of(0x10, 0x05) }
+    ])
+  )
+  t.test('dataSections', (t) =>
+    t.alike(advertisement.dataSections, [
+      { dataType: SERVICE_DATA_16BIT_UUIDS, data: Uint8Array.of(0xf1, 0xfc, 0x01) }
+    ])
+  )
+  t.test('bytePatterns', (t) =>
+    t.alike(bytePatterns, [
+      { dataType: MANUFACTURER_SPECIFIC_DATA, offset: 0, data: Uint8Array.of(0x4c, 0x00) }
+    ])
+  )
+  t.test('flags with the top bit set', (t) => {
+    watcher.advertisementFilter = { advertisement: { flags: 0xffffffff } }
+    t.is(watcher.advertisementFilter.advertisement.flags, 0xffffffff)
+  })
+})
+
+test('BluetoothLEAdvertisementWatcher advertisementFilter partial set and reset', (t) => {
+  using watcher = new BluetoothLEAdvertisementWatcher()
+
+  watcher.advertisementFilter = full()
+  watcher.advertisementFilter = { advertisement: { localName: 'L' } }
+
+  t.alike(watcher.advertisementFilter, {
+    ...EMPTY,
+    advertisement: { ...EMPTY.advertisement, localName: 'L' }
+  })
+
+  watcher.advertisementFilter = {}
+
+  t.alike(watcher.advertisementFilter, EMPTY)
+})
+
+test('BluetoothLEAdvertisementWatcher advertisementFilter validation', (t) => {
+  using watcher = new BluetoothLEAdvertisementWatcher()
+
+  watcher.advertisementFilter = full()
+  const before = watcher.advertisementFilter
+
+  const set = (filter) => () => {
+    watcher.advertisementFilter = filter
+  }
+
+  t.test('malformed UUID', (t) =>
+    t.exception.all(set({ advertisement: { serviceUuids: ['a501'] } }), TypeError)
+  )
+  t.test('number out of range', (t) =>
+    t.exception.all(
+      set({ advertisement: { dataSections: [{ dataType: 256, data: new Uint8Array() }] } }),
+      RangeError
+    )
+  )
+  t.test('data not a Uint8Array', (t) =>
+    t.exception.all(set({ bytePatterns: [{ dataType: 0xff, offset: 0, data: [1] }] }), TypeError)
+  )
+  t.test('a rejected assignment keeps the previous filter', (t) =>
+    t.alike(watcher.advertisementFilter, before)
+  )
+})
+
+test('BluetoothLEAdvertisementWatcher advertisementFilter during a scan throws', async (t) => {
+  using watcher = new BluetoothLEAdvertisementWatcher()
+
+  const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
+
+  if (!(await startWatcher(t, watcher))) return
+
+  t.exception(() => {
+    watcher.advertisementFilter = {}
+  }, /scanning/)
+
+  watcher.stop()
+
+  await stopped
+
+  watcher.advertisementFilter = full()
+
+  t.is(watcher.advertisementFilter.advertisement.localName, 'LP')
 })
 
 test('BluetoothLEAdvertisementWatcher destroy', (t) => {

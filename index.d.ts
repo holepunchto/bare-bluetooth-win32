@@ -60,6 +60,31 @@ export interface BluetoothLEAdvertisementReceived {
 
 export * as constants from './lib/constants'
 
+export interface BluetoothLEManufacturerData {
+  companyId: number
+  data: Uint8Array
+}
+
+export interface BluetoothLEAdvertisementBytePattern {
+  dataType: number
+  offset: number
+  data: Uint8Array
+}
+
+export interface BluetoothLEAdvertisementFilterAdvertisement extends BluetoothLEAdvertisement {
+  manufacturerData: BluetoothLEManufacturerData[]
+}
+
+export interface BluetoothLEAdvertisementFilter {
+  advertisement: BluetoothLEAdvertisementFilterAdvertisement
+  bytePatterns: BluetoothLEAdvertisementBytePattern[]
+}
+
+export interface BluetoothLEAdvertisementFilterOptions {
+  advertisement?: Partial<BluetoothLEAdvertisementFilterAdvertisement>
+  bytePatterns?: BluetoothLEAdvertisementBytePattern[]
+}
+
 export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
   received: [event: BluetoothLEAdvertisementReceived]
   stopped: [error: number]
@@ -83,6 +108,9 @@ export class BluetoothLEAdvertisementWatcher extends EventEmitter<BluetoothLEAdv
   readonly status: number
 
   scanningMode: number
+
+  get advertisementFilter(): BluetoothLEAdvertisementFilter
+  set advertisementFilter(filter: BluetoothLEAdvertisementFilterOptions)
 
   start(): void
 

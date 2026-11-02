@@ -11,7 +11,32 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-`BluetoothAdapter`, `Radio` and `BluetoothLEAdvertisementWatcher`, with its `'received'` advertisement data in progress (#3).
+`BluetoothAdapter`, `Radio` and `BluetoothLEAdvertisementWatcher`.
+
+## Advertisement filter
+
+`watcher.advertisementFilter` is WinRT's `AdvertisementFilter` as a plain object. Windows drops every advertisement that doesn't match before it reaches `'received'`.
+
+```js
+watcher.advertisementFilter = {
+  advertisement: {
+    localName: '', // '' = no name filter; otherwise matches names starting with it
+    serviceUuids: [], // full 128-bit UUID strings
+    flags: null,
+    manufacturerData: [{ companyId: 0x004c, data: new Uint8Array() }], // data excludes the company id
+    dataSections: [] // { dataType, data }, data is the section payload
+  },
+  bytePatterns: [{ dataType: 0xff, offset: 0, data: Uint8Array.of(0x4c, 0x00) }] // offset into the section payload
+}
+```
+
+Measured on Windows 11:
+
+- Measured combinations are AND: several service UUIDs, several byte patterns, and a name together with flags. Other combinations weren't measured.
+- The filter applies to each packet, not to the device. A device's name often comes in a scan response without its service UUIDs, so a UUID filter drops the name.
+- Assign it before `start()` or after `'stopped'`: assigning during a scan throws (Windows would keep the old filter until the next scan).
+- Reading it returns a copy; missing parts in an assignment mean empty, and `{}` clears the filter.
+- A byte pattern's offset plus its length must be at most 29; Windows checks it in `start()`, which then throws.
 
 ## Building
 
