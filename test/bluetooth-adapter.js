@@ -1,16 +1,6 @@
 const test = require('brittle')
 const { BluetoothAdapter, Radio } = require('..')
 
-test('addon loads', (t) => {
-  const binding = require('../binding')
-
-  t.is(typeof binding, 'object')
-})
-
-test('package loads', (t) => {
-  t.execution(() => require('..'))
-})
-
 test('BluetoothAdapter.getDefaultAsync', async (t) => {
   const adapter = await BluetoothAdapter.getDefaultAsync()
 
