@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <bare.h>
 #include <chrono>
+#include <cstring>
 #include <format>
 #include <js.h>
 #include <jstl.h>
@@ -14,6 +15,7 @@
 #include <winrt/windows.devices.radios.h>
 #include <winrt/windows.foundation.collections.h>
 #include <winrt/windows.foundation.h>
+#include <winrt/windows.storage.streams.h>
 
 using namespace winrt::Windows::Devices::Bluetooth;
 using namespace winrt::Windows::Devices::Bluetooth::Advertisement;
@@ -505,6 +507,11 @@ bare_bluetooth_win32_radio_destroy(js_env_t *, js_receiver_t, bare_bluetooth_win
   bare_bluetooth_win32_radio__close_events(radio);
 }
 
+struct bare_bluetooth_win32_watcher_data_section_t {
+  uint8_t data_type;
+  std::vector<uint8_t> data;
+};
+
 struct bare_bluetooth_win32_watcher_received_t {
   uint64_t bluetooth_address = 0;
   int32_t bluetooth_address_type = 0;
@@ -520,6 +527,7 @@ struct bare_bluetooth_win32_watcher_received_t {
   std::string local_name;
   std::vector<std::string> service_uuids;
   std::optional<int32_t> flags;
+  std::vector<bare_bluetooth_win32_watcher_data_section_t> data_sections;
 };
 
 struct bare_bluetooth_win32_watcher_stopped_t {
@@ -595,13 +603,33 @@ bare_bluetooth_win32_watcher__on_received(js_env_t *env, js_function_t<void, js_
     else err = js_get_null(env, &flags);
     assert(err == 0);
 
+    std::vector<js_object_t> data_sections;
+
+    for (auto const &section : event->data_sections) {
+      js_typedarray_t<uint8_t> data;
+      err = js_create_typedarray(env, section.data, data);
+      assert(err == 0);
+
+      js_object_t data_section;
+      err = js_create_object(
+        env,
+        data_section,
+        js_property_t("dataType", int32_t(section.data_type)),
+        js_property_t("data", data)
+      );
+      assert(err == 0);
+
+      data_sections.push_back(data_section);
+    }
+
     js_object_t advertisement;
     err = js_create_object(
       env,
       advertisement,
       js_property_t("localName", event->local_name),
       js_property_t("serviceUuids", std::move(event->service_uuids)),
-      js_property_t("flags", js_handle_t(flags))
+      js_property_t("flags", js_handle_t(flags)),
+      js_property_t("dataSections", std::move(data_sections))
     );
     assert(err == 0);
 
@@ -790,6 +818,15 @@ bare_bluetooth_win32_watcher_init(js_env_t *env, js_receiver_t, js_object_t ctx,
 
         auto flags = advertisement.Flags();
         if (flags) event->flags = int32_t(flags.Value());
+
+        for (auto const &section : advertisement.DataSections()) {
+          auto buffer = section.Data();
+
+          std::vector<uint8_t> data(buffer ? buffer.Length() : 0);
+          if (!data.empty()) std::memcpy(data.data(), buffer.data(), data.size());
+
+          event->data_sections.push_back({section.DataType(), std::move(data)});
+        }
       } catch (winrt::hresult_error const &) {
         return;
       }
@@ -833,7 +870,9 @@ bare_bluetooth_win32_watcher_start(js_env_t *env, js_receiver_t, bare_bluetooth_
   }
 
   try {
-    if (watcher->winrt_watcher.Status() == BluetoothLEAdvertisementWatcherStatus::Stopping) {
+    auto status = watcher->winrt_watcher.Status();
+
+    if (status == BluetoothLEAdvertisementWatcherStatus::Stopping || (watcher->started && (status == BluetoothLEAdvertisementWatcherStatus::Stopped || status == BluetoothLEAdvertisementWatcherStatus::Aborted))) {
       err = js_throw_error(env, nullptr, "BluetoothLEAdvertisementWatcher is stopping, start() again after 'stopped'");
       assert(err == 0);
 
@@ -961,6 +1000,28 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("ADVERTISEMENT_FLAGS_CLASSIC_NOT_SUPPORTED", BluetoothLEAdvertisementFlags::ClassicNotSupported)
   V("ADVERTISEMENT_FLAGS_DUAL_MODE_CONTROLLER_CAPABLE", BluetoothLEAdvertisementFlags::DualModeControllerCapable)
   V("ADVERTISEMENT_FLAGS_DUAL_MODE_HOST_CAPABLE", BluetoothLEAdvertisementFlags::DualModeHostCapable)
+  V("ADVERTISEMENT_DATA_TYPE_FLAGS", BluetoothLEAdvertisementDataTypes::Flags())
+  V("ADVERTISEMENT_DATA_TYPE_INCOMPLETE_SERVICE_16BIT_UUIDS", BluetoothLEAdvertisementDataTypes::IncompleteService16BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_COMPLETE_SERVICE_16BIT_UUIDS", BluetoothLEAdvertisementDataTypes::CompleteService16BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_INCOMPLETE_SERVICE_32BIT_UUIDS", BluetoothLEAdvertisementDataTypes::IncompleteService32BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_COMPLETE_SERVICE_32BIT_UUIDS", BluetoothLEAdvertisementDataTypes::CompleteService32BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_INCOMPLETE_SERVICE_128BIT_UUIDS", BluetoothLEAdvertisementDataTypes::IncompleteService128BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_COMPLETE_SERVICE_128BIT_UUIDS", BluetoothLEAdvertisementDataTypes::CompleteService128BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_SHORTENED_LOCAL_NAME", BluetoothLEAdvertisementDataTypes::ShortenedLocalName())
+  V("ADVERTISEMENT_DATA_TYPE_COMPLETE_LOCAL_NAME", BluetoothLEAdvertisementDataTypes::CompleteLocalName())
+  V("ADVERTISEMENT_DATA_TYPE_TX_POWER_LEVEL", BluetoothLEAdvertisementDataTypes::TxPowerLevel())
+  V("ADVERTISEMENT_DATA_TYPE_PERIPHERAL_CONNECTION_INTERVAL_RANGE", BluetoothLEAdvertisementDataTypes::PeripheralConnectionIntervalRange())
+  V("ADVERTISEMENT_DATA_TYPE_SERVICE_SOLICITATION_16BIT_UUIDS", BluetoothLEAdvertisementDataTypes::ServiceSolicitation16BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_SERVICE_SOLICITATION_32BIT_UUIDS", BluetoothLEAdvertisementDataTypes::ServiceSolicitation32BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_SERVICE_SOLICITATION_128BIT_UUIDS", BluetoothLEAdvertisementDataTypes::ServiceSolicitation128BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_SERVICE_DATA_16BIT_UUIDS", BluetoothLEAdvertisementDataTypes::ServiceData16BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_SERVICE_DATA_32BIT_UUIDS", BluetoothLEAdvertisementDataTypes::ServiceData32BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_SERVICE_DATA_128BIT_UUIDS", BluetoothLEAdvertisementDataTypes::ServiceData128BitUuids())
+  V("ADVERTISEMENT_DATA_TYPE_PUBLIC_TARGET_ADDRESS", BluetoothLEAdvertisementDataTypes::PublicTargetAddress())
+  V("ADVERTISEMENT_DATA_TYPE_RANDOM_TARGET_ADDRESS", BluetoothLEAdvertisementDataTypes::RandomTargetAddress())
+  V("ADVERTISEMENT_DATA_TYPE_APPEARANCE", BluetoothLEAdvertisementDataTypes::Appearance())
+  V("ADVERTISEMENT_DATA_TYPE_ADVERTISING_INTERVAL", BluetoothLEAdvertisementDataTypes::AdvertisingInterval())
+  V("ADVERTISEMENT_DATA_TYPE_MANUFACTURER_SPECIFIC_DATA", BluetoothLEAdvertisementDataTypes::ManufacturerSpecificData())
 #undef V
 
   return exports;
