@@ -36,7 +36,7 @@ export interface BluetoothLEAdvertisementDataSection {
   data: Uint8Array
 }
 
-export interface BluetoothLEAdvertisement {
+export interface BluetoothLEAdvertisementSnapshot {
   localName: string
   serviceUuids: string[]
   flags: number | null
@@ -55,34 +55,46 @@ export interface BluetoothLEAdvertisementReceived {
   isScannable: boolean
   isDirected: boolean
   isScanResponse: boolean
-  advertisement: BluetoothLEAdvertisement
+  advertisement: BluetoothLEAdvertisementSnapshot
 }
 
 export * as constants from './lib/constants'
 
 export interface BluetoothLEManufacturerData {
-  companyId: number
-  data: Uint8Array
+  readonly companyId: number
+  readonly data: Uint8Array
 }
 
 export interface BluetoothLEAdvertisementBytePattern {
-  dataType: number
-  offset: number
-  data: Uint8Array
+  readonly dataType: number
+  readonly offset: number
+  readonly data: Uint8Array
 }
 
-export interface BluetoothLEAdvertisementFilterAdvertisement extends BluetoothLEAdvertisement {
-  manufacturerData: BluetoothLEManufacturerData[]
+export class BluetoothLEAdvertisement {
+  constructor()
+
+  localName: string
+
+  flags: number | null
+
+  serviceUuids: readonly string[]
+
+  manufacturerData: readonly BluetoothLEManufacturerData[]
+
+  dataSections: readonly Readonly<BluetoothLEAdvertisementDataSection>[]
+
+  getManufacturerDataByCompanyId(companyId: number): readonly BluetoothLEManufacturerData[]
+
+  getSectionsByType(dataType: number): readonly Readonly<BluetoothLEAdvertisementDataSection>[]
 }
 
-export interface BluetoothLEAdvertisementFilter {
-  advertisement: BluetoothLEAdvertisementFilterAdvertisement
-  bytePatterns: BluetoothLEAdvertisementBytePattern[]
-}
+export class BluetoothLEAdvertisementFilter {
+  constructor()
 
-export interface BluetoothLEAdvertisementFilterOptions {
-  advertisement?: Partial<BluetoothLEAdvertisementFilterAdvertisement>
-  bytePatterns?: BluetoothLEAdvertisementBytePattern[]
+  advertisement: BluetoothLEAdvertisement
+
+  bytePatterns: readonly BluetoothLEAdvertisementBytePattern[]
 }
 
 export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
@@ -91,6 +103,8 @@ export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
 }
 
 export class BluetoothLEAdvertisementWatcher extends EventEmitter<BluetoothLEAdvertisementWatcherEventMap> {
+  constructor(advertisementFilter?: BluetoothLEAdvertisementFilter)
+
   static readonly STATUS: {
     readonly CREATED: number
     readonly STARTED: number
@@ -109,8 +123,7 @@ export class BluetoothLEAdvertisementWatcher extends EventEmitter<BluetoothLEAdv
 
   scanningMode: number
 
-  get advertisementFilter(): BluetoothLEAdvertisementFilter
-  set advertisementFilter(filter: BluetoothLEAdvertisementFilterOptions)
+  advertisementFilter: BluetoothLEAdvertisementFilter
 
   start(): void
 

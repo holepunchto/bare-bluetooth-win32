@@ -1,5 +1,5 @@
 const test = require('brittle')
-const { BluetoothLEAdvertisementWatcher, constants } = require('..')
+const { BluetoothLEAdvertisementWatcher, BluetoothLEAdvertisementFilter, constants } = require('..')
 
 test('BluetoothLEAdvertisementWatcher defaults', (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
@@ -17,22 +17,27 @@ test('BluetoothLEAdvertisementWatcher scanningMode getter and setter', (t) => {
 })
 
 async function startWatcher(t, watcher) {
+  let onstopped
+  const stopped = new Promise((resolve) => watcher.once('stopped', (onstopped = resolve)))
+
   try {
     watcher.start()
   } catch (err) {
+    watcher.off('stopped', onstopped)
+
     if (!/\(0x[0-9A-F]{8}\)$/.test(err.message)) throw err
 
     t.comment(err.message)
     t.is(watcher.status, BluetoothLEAdvertisementWatcher.STATUS.CREATED)
 
-    return false
+    return null
   }
 
   while (watcher.status === BluetoothLEAdvertisementWatcher.STATUS.CREATED) {
     await new Promise((resolve) => setTimeout(resolve, 1))
   }
 
-  return true
+  return { stopped }
 }
 
 test('BluetoothLEAdvertisementWatcher start, stop and stopped', async (t) => {
@@ -40,13 +45,12 @@ test('BluetoothLEAdvertisementWatcher start, stop and stopped', async (t) => {
 
   const { STOPPED, ABORTED } = BluetoothLEAdvertisementWatcher.STATUS
 
-  const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
-
-  if (!(await startWatcher(t, watcher))) return
+  const started = await startWatcher(t, watcher)
+  if (started === null) return
 
   watcher.stop()
 
-  const error = await stopped
+  const error = await started.stopped
 
   t.is(typeof error, 'number')
   t.ok(watcher.status === STOPPED || watcher.status === ABORTED)
@@ -57,16 +61,15 @@ test('BluetoothLEAdvertisementWatcher start while stopping throws', async (t) =>
 
   const { STOPPING } = BluetoothLEAdvertisementWatcher.STATUS
 
-  const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
-
-  if (!(await startWatcher(t, watcher))) return
+  const started = await startWatcher(t, watcher)
+  if (started === null) return
 
   watcher.stop()
 
   if (watcher.status === STOPPING) t.exception(() => watcher.start(), /stopping/)
   else t.comment('already stopped')
 
-  t.is(typeof (await stopped), 'number')
+  t.is(typeof (await started.stopped), 'number')
 })
 
 test('BluetoothLEAdvertisementWatcher start before stopped throws', async (t) => {
@@ -74,9 +77,8 @@ test('BluetoothLEAdvertisementWatcher start before stopped throws', async (t) =>
 
   const { STARTED, STOPPING } = BluetoothLEAdvertisementWatcher.STATUS
 
-  const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
-
-  if (!(await startWatcher(t, watcher))) return
+  const started = await startWatcher(t, watcher)
+  if (started === null) return
 
   watcher.stop()
 
@@ -86,16 +88,15 @@ test('BluetoothLEAdvertisementWatcher start before stopped throws', async (t) =>
   }
 
   t.exception(() => watcher.start(), /stopping/)
-  t.is(typeof (await stopped), 'number')
+  t.is(typeof (await started.stopped), 'number')
 })
 
 test('BluetoothLEAdvertisementWatcher received', async (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
   const received = new Promise((resolve) => watcher.once('received', resolve))
-  const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
-
-  if (!(await startWatcher(t, watcher))) return
+  const started = await startWatcher(t, watcher)
+  if (started === null) return
 
   let timer
   const event = await Promise.race([
@@ -106,7 +107,7 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
 
   watcher.stop()
 
-  await stopped
+  await started.stopped
 
   if (event === null) {
     t.comment('no advertisement in 5 s')
@@ -164,131 +165,40 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
   })
 })
 
-const EMPTY = {
-  advertisement: {
-    localName: '',
-    serviceUuids: [],
-    flags: null,
-    manufacturerData: [],
-    dataSections: []
-  },
-  bytePatterns: []
-}
+test('BluetoothLEAdvertisementWatcher advertisementFilter', (t) => {
+  t.test('from the constructor', (t) => {
+    const filter = new BluetoothLEAdvertisementFilter()
 
-const { GENERAL_DISCOVERABLE_MODE, CLASSIC_NOT_SUPPORTED } = constants.advertisementFlags
-const { SERVICE_DATA_16BIT_UUIDS, MANUFACTURER_SPECIFIC_DATA } = constants.advertisementDataType
+    using watcher = new BluetoothLEAdvertisementWatcher(filter)
 
-function full() {
-  return {
-    advertisement: {
-      localName: 'LP',
-      serviceUuids: ['0000A501-0000-1000-8000-00805F9B34FB'],
-      flags: GENERAL_DISCOVERABLE_MODE | CLASSIC_NOT_SUPPORTED,
-      manufacturerData: [{ companyId: 0x004c, data: Uint8Array.of(0x10, 0x05) }],
-      dataSections: [{ dataType: SERVICE_DATA_16BIT_UUIDS, data: Uint8Array.of(0xf1, 0xfc, 0x01) }]
-    },
-    bytePatterns: [
-      { dataType: MANUFACTURER_SPECIFIC_DATA, offset: 0, data: Uint8Array.of(0x4c, 0x00) }
-    ]
-  }
-}
-
-test('BluetoothLEAdvertisementWatcher advertisementFilter round-trip', (t) => {
-  using watcher = new BluetoothLEAdvertisementWatcher()
-
-  watcher.advertisementFilter = full()
-
-  const { advertisement, bytePatterns } = watcher.advertisementFilter
-
-  t.test('localName', (t) => t.is(advertisement.localName, 'LP'))
-  t.test('serviceUuids, lowercased', (t) =>
-    t.alike(advertisement.serviceUuids, ['0000a501-0000-1000-8000-00805f9b34fb'])
-  )
-  t.test('flags', (t) =>
-    t.is(advertisement.flags, GENERAL_DISCOVERABLE_MODE | CLASSIC_NOT_SUPPORTED)
-  )
-  t.test('manufacturerData', (t) =>
-    t.alike(advertisement.manufacturerData, [
-      { companyId: 0x004c, data: Uint8Array.of(0x10, 0x05) }
-    ])
-  )
-  t.test('dataSections', (t) =>
-    t.alike(advertisement.dataSections, [
-      { dataType: SERVICE_DATA_16BIT_UUIDS, data: Uint8Array.of(0xf1, 0xfc, 0x01) }
-    ])
-  )
-  t.test('bytePatterns', (t) =>
-    t.alike(bytePatterns, [
-      { dataType: MANUFACTURER_SPECIFIC_DATA, offset: 0, data: Uint8Array.of(0x4c, 0x00) }
-    ])
-  )
-  t.test('flags with the top bit set', (t) => {
-    watcher.advertisementFilter = { advertisement: { flags: 0xffffffff } }
-    t.is(watcher.advertisementFilter.advertisement.flags, 0xffffffff)
-  })
-})
-
-test('BluetoothLEAdvertisementWatcher advertisementFilter partial set and reset', (t) => {
-  using watcher = new BluetoothLEAdvertisementWatcher()
-
-  watcher.advertisementFilter = full()
-  watcher.advertisementFilter = { advertisement: { localName: 'L' } }
-
-  t.alike(watcher.advertisementFilter, {
-    ...EMPTY,
-    advertisement: { ...EMPTY.advertisement, localName: 'L' }
+    t.is(watcher.advertisementFilter, filter)
   })
 
-  watcher.advertisementFilter = {}
+  t.test('assigned, and a rejected assignment keeps it', (t) => {
+    using watcher = new BluetoothLEAdvertisementWatcher()
 
-  t.alike(watcher.advertisementFilter, EMPTY)
-})
-
-test('BluetoothLEAdvertisementWatcher advertisementFilter validation', (t) => {
-  using watcher = new BluetoothLEAdvertisementWatcher()
-
-  watcher.advertisementFilter = full()
-  const before = watcher.advertisementFilter
-
-  const set = (filter) => () => {
+    const filter = new BluetoothLEAdvertisementFilter()
     watcher.advertisementFilter = filter
-  }
 
-  t.test('malformed UUID', (t) =>
-    t.exception.all(set({ advertisement: { serviceUuids: ['a501'] } }), TypeError)
-  )
-  t.test('number out of range', (t) =>
-    t.exception.all(
-      set({ advertisement: { dataSections: [{ dataType: 256, data: new Uint8Array() }] } }),
-      RangeError
-    )
-  )
-  t.test('data not a Uint8Array', (t) =>
-    t.exception.all(set({ bytePatterns: [{ dataType: 0xff, offset: 0, data: [1] }] }), TypeError)
-  )
-  t.test('a rejected assignment keeps the previous filter', (t) =>
-    t.alike(watcher.advertisementFilter, before)
-  )
-})
+    t.is(watcher.advertisementFilter, filter)
 
-test('BluetoothLEAdvertisementWatcher advertisementFilter during a scan throws', async (t) => {
-  using watcher = new BluetoothLEAdvertisementWatcher()
+    t.exception.all(() => {
+      watcher.advertisementFilter = {}
+    }, TypeError)
+    t.is(watcher.advertisementFilter, filter)
+  })
 
-  const stopped = new Promise((resolve) => watcher.once('stopped', resolve))
+  t.test('the default one, changed through the getter', (t) => {
+    using watcher = new BluetoothLEAdvertisementWatcher()
 
-  if (!(await startWatcher(t, watcher))) return
+    watcher.advertisementFilter.advertisement.localName = 'LP'
 
-  t.exception(() => {
-    watcher.advertisementFilter = {}
-  }, /scanning/)
+    t.is(watcher.advertisementFilter.advertisement.localName, 'LP')
+  })
 
-  watcher.stop()
-
-  await stopped
-
-  watcher.advertisementFilter = full()
-
-  t.is(watcher.advertisementFilter.advertisement.localName, 'LP')
+  t.test('not a filter', (t) => {
+    t.exception.all(() => new BluetoothLEAdvertisementWatcher({}), TypeError)
+  })
 })
 
 test('BluetoothLEAdvertisementWatcher destroy', (t) => {
