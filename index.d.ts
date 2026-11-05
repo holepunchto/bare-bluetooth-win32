@@ -36,7 +36,7 @@ export interface BluetoothLEAdvertisementDataSection {
   data: Uint8Array
 }
 
-export interface BluetoothLEAdvertisement {
+export interface BluetoothLEAdvertisementSnapshot {
   localName: string
   serviceUuids: string[]
   flags: number | null
@@ -55,10 +55,47 @@ export interface BluetoothLEAdvertisementReceived {
   isScannable: boolean
   isDirected: boolean
   isScanResponse: boolean
-  advertisement: BluetoothLEAdvertisement
+  advertisement: BluetoothLEAdvertisementSnapshot
 }
 
 export * as constants from './lib/constants'
+
+export interface BluetoothLEManufacturerData {
+  readonly companyId: number
+  readonly data: Uint8Array
+}
+
+export interface BluetoothLEAdvertisementBytePattern {
+  readonly dataType: number
+  readonly offset: number
+  readonly data: Uint8Array
+}
+
+export class BluetoothLEAdvertisement {
+  constructor()
+
+  localName: string
+
+  flags: number | null
+
+  serviceUuids: readonly string[]
+
+  manufacturerData: readonly BluetoothLEManufacturerData[]
+
+  dataSections: readonly Readonly<BluetoothLEAdvertisementDataSection>[]
+
+  getManufacturerDataByCompanyId(companyId: number): readonly BluetoothLEManufacturerData[]
+
+  getSectionsByType(dataType: number): readonly Readonly<BluetoothLEAdvertisementDataSection>[]
+}
+
+export class BluetoothLEAdvertisementFilter {
+  constructor()
+
+  advertisement: BluetoothLEAdvertisement
+
+  bytePatterns: readonly BluetoothLEAdvertisementBytePattern[]
+}
 
 export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
   received: [event: BluetoothLEAdvertisementReceived]
@@ -66,6 +103,8 @@ export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
 }
 
 export class BluetoothLEAdvertisementWatcher extends EventEmitter<BluetoothLEAdvertisementWatcherEventMap> {
+  constructor(advertisementFilter?: BluetoothLEAdvertisementFilter)
+
   static readonly STATUS: {
     readonly CREATED: number
     readonly STARTED: number
@@ -83,6 +122,8 @@ export class BluetoothLEAdvertisementWatcher extends EventEmitter<BluetoothLEAdv
   readonly status: number
 
   scanningMode: number
+
+  advertisementFilter: BluetoothLEAdvertisementFilter
 
   start(): void
 

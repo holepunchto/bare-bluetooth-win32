@@ -11,7 +11,43 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-`BluetoothAdapter`, `Radio` and `BluetoothLEAdvertisementWatcher`, with its `'received'` advertisement data in progress (#3).
+`BluetoothAdapter`, `Radio`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
+
+## Advertisement filter
+
+`BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement` are WinRT's classes. Windows drops every advertisement that doesn't match the watcher's filter before it reaches `'received'`.
+
+```js
+const {
+  BluetoothLEAdvertisementWatcher,
+  BluetoothLEAdvertisementFilter,
+  constants
+} = require('bare-bluetooth-win32')
+
+const filter = new BluetoothLEAdvertisementFilter()
+
+filter.advertisement.localName = 'LP' // names starting with 'LP'; '' (the default) = no name filter
+filter.advertisement.manufacturerData = [{ companyId: 0x004c, data: new Uint8Array() }] // data excludes the company id
+filter.bytePatterns = [
+  {
+    dataType: constants.advertisementDataType.MANUFACTURER_SPECIFIC_DATA,
+    offset: 0, // into the section payload
+    data: Uint8Array.of(0x4c, 0x00)
+  }
+]
+
+const watcher = new BluetoothLEAdvertisementWatcher(filter)
+```
+
+- `watcher.advertisementFilter` is the filter the watcher holds, not a copy: changing it changes the watcher's filter. Windows reads the filter when a scan starts, so a change takes effect at the next `start()`.
+- Unlike WinRT, the lists (`serviceUuids`, `manufacturerData`, `dataSections`, `bytePatterns`) aren't live `IVector`s and their entries aren't WinRT objects: a list reads as a frozen array of frozen records, and you assign a new array to change it. WinRT's `BluetoothLEManufacturerData`, `BluetoothLEAdvertisementDataSection` and `BluetoothLEAdvertisementBytePattern` classes aren't exposed. `getManufacturerDataByCompanyId()` and `getSectionsByType()` return the matching entries.
+- `'received'` delivers a plain snapshot of the advertisement, copied on Windows' thread, not a `BluetoothLEAdvertisement`.
+
+Measured on Windows 11:
+
+- Measured combinations are AND: several service UUIDs, several byte patterns, and a name together with flags. Other combinations weren't measured.
+- The filter applies to each packet, not to the device. A device's name often comes in a scan response without its service UUIDs, so a UUID filter drops the name.
+- A byte pattern's offset plus its length must be at most 29; Windows checks it in `start()`, which then throws.
 
 ## Building
 
