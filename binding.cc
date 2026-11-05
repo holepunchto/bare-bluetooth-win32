@@ -578,7 +578,7 @@ bare_bluetooth_win32__byte_pattern(js_env_t *env, BluetoothLEAdvertisementBytePa
 }
 
 struct bare_bluetooth_win32_advertisement_t {
-  BluetoothLEAdvertisement winrt_advertisement;
+  BluetoothLEAdvertisement handle;
 };
 
 static void
@@ -587,7 +587,7 @@ bare_bluetooth_win32_advertisement__on_wrapper_finalize(js_env_t *, bare_bluetoo
 }
 
 struct bare_bluetooth_win32_filter_t {
-  BluetoothLEAdvertisementFilter winrt_filter;
+  BluetoothLEAdvertisementFilter handle;
 };
 
 static void
@@ -603,14 +603,12 @@ bare_bluetooth_win32__throw(js_env_t *env, winrt::hresult_error const &error) {
   throw js_pending_exception;
 }
 
-static js_handle_t
+static js_external_t<bare_bluetooth_win32_advertisement_t>
 bare_bluetooth_win32_advertisement_init(js_env_t *env, js_receiver_t) {
-  int err;
-
   js_external_t<bare_bluetooth_win32_advertisement_t> wrapper;
 
   try {
-    err = js_create_external<bare_bluetooth_win32_advertisement__on_wrapper_finalize>(env, new bare_bluetooth_win32_advertisement_t{BluetoothLEAdvertisement()}, wrapper);
+    int err = js_create_external<bare_bluetooth_win32_advertisement__on_wrapper_finalize>(env, new bare_bluetooth_win32_advertisement_t{BluetoothLEAdvertisement()}, wrapper);
     assert(err == 0);
   } catch (winrt::hresult_error const &error) {
     bare_bluetooth_win32__throw(env, error);
@@ -620,74 +618,54 @@ bare_bluetooth_win32_advertisement_init(js_env_t *env, js_receiver_t) {
 }
 
 static std::string
-bare_bluetooth_win32_advertisement_local_name(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
+bare_bluetooth_win32_advertisement_get_local_name(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
   try {
-    return winrt::to_string(advertisement->winrt_advertisement.LocalName());
+    return winrt::to_string(advertisement->handle.LocalName());
   } catch (winrt::hresult_error const &error) {
     bare_bluetooth_win32__throw(env, error);
   }
-
-  return {};
 }
 
 static void
 bare_bluetooth_win32_advertisement_set_local_name(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement, std::string local_name) {
   try {
-    advertisement->winrt_advertisement.LocalName(winrt::to_hstring(local_name));
+    advertisement->handle.LocalName(winrt::to_hstring(local_name));
   } catch (winrt::hresult_error const &error) {
     int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
   }
 }
 
-static js_handle_t
-bare_bluetooth_win32_advertisement_flags(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
-  int err;
-
-  js_value_t *result = nullptr;
-
+static std::optional<uint32_t>
+bare_bluetooth_win32_advertisement_get_flags(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
   try {
-    auto flags = advertisement->winrt_advertisement.Flags();
+    auto flags = advertisement->handle.Flags();
 
-    if (flags) err = js_create_uint32(env, uint32_t(flags.Value()), &result);
-    else err = js_get_null(env, &result);
-    assert(err == 0);
+    if (flags) return uint32_t(flags.Value());
   } catch (winrt::hresult_error const &error) {
     bare_bluetooth_win32__throw(env, error);
   }
 
-  return js_handle_t(result);
+  return std::nullopt;
 }
 
 static void
-bare_bluetooth_win32_advertisement_set_flags(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement, js_handle_t flags) {
-  int err;
-
-  bool is_null;
-  err = js_is_null(env, static_cast<js_value_t *>(flags), &is_null);
-  assert(err == 0);
-
-  uint32_t value = 0;
-  if (!is_null) {
-    err = js_get_value_uint32(env, static_cast<js_value_t *>(flags), &value);
-    assert(err == 0);
-  }
-
+bare_bluetooth_win32_advertisement_set_flags(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement, std::optional<uint32_t> flags) {
   try {
-    if (!is_null) advertisement->winrt_advertisement.Flags(BluetoothLEAdvertisementFlags(value));
-    else advertisement->winrt_advertisement.Flags(nullptr);
+    if (flags) advertisement->handle.Flags(BluetoothLEAdvertisementFlags(*flags));
+    else advertisement->handle.Flags(nullptr);
   } catch (winrt::hresult_error const &error) {
-    err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+    int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
   }
 }
 
 static std::vector<std::string>
-bare_bluetooth_win32_advertisement_service_uuids(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
+bare_bluetooth_win32_advertisement_get_service_uuids(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
   std::vector<std::string> result;
 
   try {
-    for (auto const &uuid : advertisement->winrt_advertisement.ServiceUuids()) {
+    for (auto const &uuid : advertisement->handle.ServiceUuids()) {
       result.push_back(bare_bluetooth_win32__uuid_to_string(uuid));
     }
   } catch (winrt::hresult_error const &error) {
@@ -706,7 +684,7 @@ bare_bluetooth_win32_advertisement_set_service_uuids(js_env_t *env, js_receiver_
       uuids.push_back(winrt::guid(uuid));
     }
 
-    advertisement->winrt_advertisement.ServiceUuids().ReplaceAll(uuids);
+    advertisement->handle.ServiceUuids().ReplaceAll(uuids);
   } catch (winrt::hresult_error const &error) {
     int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
@@ -714,11 +692,11 @@ bare_bluetooth_win32_advertisement_set_service_uuids(js_env_t *env, js_receiver_
 }
 
 static std::vector<js_object_t>
-bare_bluetooth_win32_advertisement_manufacturer_data(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
+bare_bluetooth_win32_advertisement_get_manufacturer_data(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
   std::vector<js_object_t> result;
 
   try {
-    for (auto const &entry : advertisement->winrt_advertisement.ManufacturerData()) {
+    for (auto const &entry : advertisement->handle.ManufacturerData()) {
       result.push_back(bare_bluetooth_win32__manufacturer_data(env, entry));
     }
   } catch (winrt::hresult_error const &error) {
@@ -737,7 +715,7 @@ bare_bluetooth_win32_advertisement_set_manufacturer_data(js_env_t *env, js_recei
       entries.push_back(BluetoothLEManufacturerData(uint16_t(company_id), bare_bluetooth_win32__buffer(data)));
     }
 
-    advertisement->winrt_advertisement.ManufacturerData().ReplaceAll(entries);
+    advertisement->handle.ManufacturerData().ReplaceAll(entries);
   } catch (winrt::hresult_error const &error) {
     int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
@@ -745,11 +723,11 @@ bare_bluetooth_win32_advertisement_set_manufacturer_data(js_env_t *env, js_recei
 }
 
 static std::vector<js_object_t>
-bare_bluetooth_win32_advertisement_data_sections(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
+bare_bluetooth_win32_advertisement_get_data_sections(js_env_t *env, js_receiver_t, bare_bluetooth_win32_advertisement_t *advertisement) {
   std::vector<js_object_t> result;
 
   try {
-    for (auto const &section : advertisement->winrt_advertisement.DataSections()) {
+    for (auto const &section : advertisement->handle.DataSections()) {
       result.push_back(bare_bluetooth_win32__data_section(env, section));
     }
   } catch (winrt::hresult_error const &error) {
@@ -768,7 +746,7 @@ bare_bluetooth_win32_advertisement_set_data_sections(js_env_t *env, js_receiver_
       sections.push_back(BluetoothLEAdvertisementDataSection(uint8_t(data_type), bare_bluetooth_win32__buffer(data)));
     }
 
-    advertisement->winrt_advertisement.DataSections().ReplaceAll(sections);
+    advertisement->handle.DataSections().ReplaceAll(sections);
   } catch (winrt::hresult_error const &error) {
     int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
@@ -780,7 +758,7 @@ bare_bluetooth_win32_advertisement_get_manufacturer_data_by_company_id(js_env_t 
   std::vector<js_object_t> result;
 
   try {
-    for (auto const &entry : advertisement->winrt_advertisement.GetManufacturerDataByCompanyId(uint16_t(company_id))) {
+    for (auto const &entry : advertisement->handle.GetManufacturerDataByCompanyId(uint16_t(company_id))) {
       result.push_back(bare_bluetooth_win32__manufacturer_data(env, entry));
     }
   } catch (winrt::hresult_error const &error) {
@@ -795,7 +773,7 @@ bare_bluetooth_win32_advertisement_get_sections_by_type(js_env_t *env, js_receiv
   std::vector<js_object_t> result;
 
   try {
-    for (auto const &section : advertisement->winrt_advertisement.GetSectionsByType(uint8_t(data_type))) {
+    for (auto const &section : advertisement->handle.GetSectionsByType(uint8_t(data_type))) {
       result.push_back(bare_bluetooth_win32__data_section(env, section));
     }
   } catch (winrt::hresult_error const &error) {
@@ -805,14 +783,12 @@ bare_bluetooth_win32_advertisement_get_sections_by_type(js_env_t *env, js_receiv
   return result;
 }
 
-static js_handle_t
+static js_external_t<bare_bluetooth_win32_filter_t>
 bare_bluetooth_win32_filter_init(js_env_t *env, js_receiver_t) {
-  int err;
-
   js_external_t<bare_bluetooth_win32_filter_t> wrapper;
 
   try {
-    err = js_create_external<bare_bluetooth_win32_filter__on_wrapper_finalize>(env, new bare_bluetooth_win32_filter_t{BluetoothLEAdvertisementFilter()}, wrapper);
+    int err = js_create_external<bare_bluetooth_win32_filter__on_wrapper_finalize>(env, new bare_bluetooth_win32_filter_t{BluetoothLEAdvertisementFilter()}, wrapper);
     assert(err == 0);
   } catch (winrt::hresult_error const &error) {
     bare_bluetooth_win32__throw(env, error);
@@ -821,14 +797,12 @@ bare_bluetooth_win32_filter_init(js_env_t *env, js_receiver_t) {
   return wrapper;
 }
 
-static js_handle_t
-bare_bluetooth_win32_filter_advertisement(js_env_t *env, js_receiver_t, bare_bluetooth_win32_filter_t *filter) {
-  int err;
-
+static js_external_t<bare_bluetooth_win32_advertisement_t>
+bare_bluetooth_win32_filter_get_advertisement(js_env_t *env, js_receiver_t, bare_bluetooth_win32_filter_t *filter) {
   js_external_t<bare_bluetooth_win32_advertisement_t> wrapper;
 
   try {
-    err = js_create_external<bare_bluetooth_win32_advertisement__on_wrapper_finalize>(env, new bare_bluetooth_win32_advertisement_t{filter->winrt_filter.Advertisement()}, wrapper);
+    int err = js_create_external<bare_bluetooth_win32_advertisement__on_wrapper_finalize>(env, new bare_bluetooth_win32_advertisement_t{filter->handle.Advertisement()}, wrapper);
     assert(err == 0);
   } catch (winrt::hresult_error const &error) {
     bare_bluetooth_win32__throw(env, error);
@@ -840,7 +814,7 @@ bare_bluetooth_win32_filter_advertisement(js_env_t *env, js_receiver_t, bare_blu
 static void
 bare_bluetooth_win32_filter_set_advertisement(js_env_t *env, js_receiver_t, bare_bluetooth_win32_filter_t *filter, bare_bluetooth_win32_advertisement_t *advertisement) {
   try {
-    filter->winrt_filter.Advertisement(advertisement->winrt_advertisement);
+    filter->handle.Advertisement(advertisement->handle);
   } catch (winrt::hresult_error const &error) {
     int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
@@ -848,11 +822,11 @@ bare_bluetooth_win32_filter_set_advertisement(js_env_t *env, js_receiver_t, bare
 }
 
 static std::vector<js_object_t>
-bare_bluetooth_win32_filter_byte_patterns(js_env_t *env, js_receiver_t, bare_bluetooth_win32_filter_t *filter) {
+bare_bluetooth_win32_filter_get_byte_patterns(js_env_t *env, js_receiver_t, bare_bluetooth_win32_filter_t *filter) {
   std::vector<js_object_t> result;
 
   try {
-    for (auto const &pattern : filter->winrt_filter.BytePatterns()) {
+    for (auto const &pattern : filter->handle.BytePatterns()) {
       result.push_back(bare_bluetooth_win32__byte_pattern(env, pattern));
     }
   } catch (winrt::hresult_error const &error) {
@@ -871,7 +845,7 @@ bare_bluetooth_win32_filter_set_byte_patterns(js_env_t *env, js_receiver_t, bare
       patterns.push_back(BluetoothLEAdvertisementBytePattern(uint8_t(data_type), int16_t(offset), bare_bluetooth_win32__buffer(data)));
     }
 
-    filter->winrt_filter.BytePatterns().ReplaceAll(patterns);
+    filter->handle.BytePatterns().ReplaceAll(patterns);
   } catch (winrt::hresult_error const &error) {
     int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
@@ -1100,7 +1074,7 @@ bare_bluetooth_win32_watcher__on_events_teardown(js_deferred_teardown_t *, bare_
   bare_bluetooth_win32_watcher__close_events(watcher);
 }
 
-static js_handle_t
+static js_external_t<bare_bluetooth_win32_watcher_t>
 bare_bluetooth_win32_watcher_init(js_env_t *env, js_receiver_t, js_object_t ctx, js_function_t<void, js_receiver_t, js_object_t> on_received, js_function_t<void, js_receiver_t, int32_t> on_stopped, std::optional<bare_bluetooth_win32_filter_t *> filter) {
   int err;
 
@@ -1109,7 +1083,7 @@ bare_bluetooth_win32_watcher_init(js_env_t *env, js_receiver_t, js_object_t ctx,
   BluetoothLEAdvertisementWatcher winrt_watcher{nullptr};
 
   try {
-    if (filter) winrt_watcher = BluetoothLEAdvertisementWatcher((*filter)->winrt_filter);
+    if (filter) winrt_watcher = BluetoothLEAdvertisementWatcher((*filter)->handle);
     else winrt_watcher = BluetoothLEAdvertisementWatcher();
   } catch (winrt::hresult_error const &error) {
     err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
@@ -1313,14 +1287,12 @@ bare_bluetooth_win32_watcher_set_scanning_mode(js_env_t *env, js_receiver_t, bar
   }
 }
 
-static js_handle_t
-bare_bluetooth_win32_watcher_advertisement_filter(js_env_t *env, js_receiver_t, bare_bluetooth_win32_watcher_t *watcher) {
-  int err;
-
+static js_external_t<bare_bluetooth_win32_filter_t>
+bare_bluetooth_win32_watcher_get_advertisement_filter(js_env_t *env, js_receiver_t, bare_bluetooth_win32_watcher_t *watcher) {
   js_external_t<bare_bluetooth_win32_filter_t> wrapper;
 
   try {
-    err = js_create_external<bare_bluetooth_win32_filter__on_wrapper_finalize>(env, new bare_bluetooth_win32_filter_t{watcher->winrt_watcher.AdvertisementFilter()}, wrapper);
+    int err = js_create_external<bare_bluetooth_win32_filter__on_wrapper_finalize>(env, new bare_bluetooth_win32_filter_t{watcher->winrt_watcher.AdvertisementFilter()}, wrapper);
     assert(err == 0);
   } catch (winrt::hresult_error const &error) {
     bare_bluetooth_win32__throw(env, error);
@@ -1332,7 +1304,7 @@ bare_bluetooth_win32_watcher_advertisement_filter(js_env_t *env, js_receiver_t, 
 static void
 bare_bluetooth_win32_watcher_set_advertisement_filter(js_env_t *env, js_receiver_t, bare_bluetooth_win32_watcher_t *watcher, bare_bluetooth_win32_filter_t *filter) {
   try {
-    watcher->winrt_watcher.AdvertisementFilter(filter->winrt_filter);
+    watcher->winrt_watcher.AdvertisementFilter(filter->handle);
   } catch (winrt::hresult_error const &error) {
     int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
@@ -1364,27 +1336,27 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("watcherStatus", bare_bluetooth_win32_watcher_status)
   V("watcherScanningMode", bare_bluetooth_win32_watcher_scanning_mode)
   V("watcherSetScanningMode", bare_bluetooth_win32_watcher_set_scanning_mode)
-  V("watcherAdvertisementFilter", bare_bluetooth_win32_watcher_advertisement_filter)
-  V("watcherSetAdvertisementFilter", bare_bluetooth_win32_watcher_set_advertisement_filter)
+  V("getWatcherAdvertisementFilter", bare_bluetooth_win32_watcher_get_advertisement_filter)
+  V("setWatcherAdvertisementFilter", bare_bluetooth_win32_watcher_set_advertisement_filter)
   V("watcherDestroy", bare_bluetooth_win32_watcher_destroy)
-  V("advertisementInit", bare_bluetooth_win32_advertisement_init)
-  V("advertisementLocalName", bare_bluetooth_win32_advertisement_local_name)
-  V("advertisementSetLocalName", bare_bluetooth_win32_advertisement_set_local_name)
-  V("advertisementFlags", bare_bluetooth_win32_advertisement_flags)
-  V("advertisementSetFlags", bare_bluetooth_win32_advertisement_set_flags)
-  V("advertisementServiceUuids", bare_bluetooth_win32_advertisement_service_uuids)
-  V("advertisementSetServiceUuids", bare_bluetooth_win32_advertisement_set_service_uuids)
-  V("advertisementManufacturerData", bare_bluetooth_win32_advertisement_manufacturer_data)
-  V("advertisementSetManufacturerData", bare_bluetooth_win32_advertisement_set_manufacturer_data)
-  V("advertisementDataSections", bare_bluetooth_win32_advertisement_data_sections)
-  V("advertisementSetDataSections", bare_bluetooth_win32_advertisement_set_data_sections)
-  V("advertisementGetManufacturerDataByCompanyId", bare_bluetooth_win32_advertisement_get_manufacturer_data_by_company_id)
-  V("advertisementGetSectionsByType", bare_bluetooth_win32_advertisement_get_sections_by_type)
-  V("filterInit", bare_bluetooth_win32_filter_init)
-  V("filterAdvertisement", bare_bluetooth_win32_filter_advertisement)
-  V("filterSetAdvertisement", bare_bluetooth_win32_filter_set_advertisement)
-  V("filterBytePatterns", bare_bluetooth_win32_filter_byte_patterns)
-  V("filterSetBytePatterns", bare_bluetooth_win32_filter_set_byte_patterns)
+  V("initAdvertisement", bare_bluetooth_win32_advertisement_init)
+  V("getAdvertisementLocalName", bare_bluetooth_win32_advertisement_get_local_name)
+  V("setAdvertisementLocalName", bare_bluetooth_win32_advertisement_set_local_name)
+  V("getAdvertisementFlags", bare_bluetooth_win32_advertisement_get_flags)
+  V("setAdvertisementFlags", bare_bluetooth_win32_advertisement_set_flags)
+  V("getAdvertisementServiceUuids", bare_bluetooth_win32_advertisement_get_service_uuids)
+  V("setAdvertisementServiceUuids", bare_bluetooth_win32_advertisement_set_service_uuids)
+  V("getAdvertisementManufacturerData", bare_bluetooth_win32_advertisement_get_manufacturer_data)
+  V("setAdvertisementManufacturerData", bare_bluetooth_win32_advertisement_set_manufacturer_data)
+  V("getAdvertisementDataSections", bare_bluetooth_win32_advertisement_get_data_sections)
+  V("setAdvertisementDataSections", bare_bluetooth_win32_advertisement_set_data_sections)
+  V("getAdvertisementManufacturerDataByCompanyId", bare_bluetooth_win32_advertisement_get_manufacturer_data_by_company_id)
+  V("getAdvertisementSectionsByType", bare_bluetooth_win32_advertisement_get_sections_by_type)
+  V("initFilter", bare_bluetooth_win32_filter_init)
+  V("getFilterAdvertisement", bare_bluetooth_win32_filter_get_advertisement)
+  V("setFilterAdvertisement", bare_bluetooth_win32_filter_set_advertisement)
+  V("getFilterBytePatterns", bare_bluetooth_win32_filter_get_byte_patterns)
+  V("setFilterBytePatterns", bare_bluetooth_win32_filter_set_byte_patterns)
 #undef V
 
 #define V(name, n) \

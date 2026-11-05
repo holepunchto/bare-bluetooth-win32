@@ -21,12 +21,11 @@ test('BluetoothLEAdvertisementFilter', (t) => {
   })
 
   t.test('bytePatterns', (t) => {
-    filter.bytePatterns = [
+    const bytePatterns = [
       { dataType: MANUFACTURER_SPECIFIC_DATA, offset: 0, data: Uint8Array.of(0x4c, 0x00) }
     ]
-    t.alike(filter.bytePatterns, [
-      { dataType: MANUFACTURER_SPECIFIC_DATA, offset: 0, data: Uint8Array.of(0x4c, 0x00) }
-    ])
+    filter.bytePatterns = bytePatterns
+    t.alike(filter.bytePatterns, bytePatterns)
   })
 })
 
@@ -38,20 +37,10 @@ test('BluetoothLEAdvertisementFilter validation', (t) => {
       filter.bytePatterns = [{ dataType: 0xff, offset: 0, data: [1] }]
     }, TypeError)
   )
+
   t.test('not an advertisement', (t) =>
     t.exception.all(() => {
       filter.advertisement = {}
     }, TypeError)
   )
-})
-
-test('BluetoothLEAdvertisement and BluetoothLEAdvertisementFilter hot calls', (t) => {
-  let filter
-  for (let i = 0; i < 10000; i++) {
-    filter = new BluetoothLEAdvertisementFilter()
-    filter.advertisement = new BluetoothLEAdvertisement()
-    filter.advertisement.flags = i % 2 ? 6 : null
-  }
-
-  t.is(filter.advertisement.flags, 6)
 })

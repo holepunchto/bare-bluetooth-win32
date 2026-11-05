@@ -181,7 +181,6 @@ test('BluetoothLEAdvertisementWatcher advertisementFilter', (t) => {
     watcher.advertisementFilter = filter
 
     t.is(watcher.advertisementFilter, filter)
-
     t.exception.all(() => {
       watcher.advertisementFilter = {}
     }, TypeError)

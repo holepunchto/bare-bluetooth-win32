@@ -6,7 +6,7 @@ find_package(cmake-harden REQUIRED PATHS node_modules/cmake-harden)
 
 project(bare_bluetooth_win32 C CXX)
 
-fetch_package("github:holepunchto/libjstl#9470928")
+fetch_package("github:holepunchto/libjstl#10d4e11")
 
 add_bare_module(bare_bluetooth_win32)
 
