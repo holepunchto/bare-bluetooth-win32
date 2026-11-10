@@ -1,6 +1,6 @@
 const test = require('brittle')
 const env = require('bare-env')
-const { spawn } = require('bare-subprocess')
+const Thread = require('bare-thread')
 const { BluetoothLEDevice, constants } = require('..')
 
 const address = env.BARE_BLUETOOTH_TEST_ADDRESS
@@ -49,19 +49,27 @@ test(
 )
 
 test(
-  'a device with a listener and no destroy() lets the process exit',
+  'a device with a listener and no destroy() lets its thread exit',
   { skip: address === null },
   async (t) => {
-    const child = spawn(Bare.argv[0], [require.resolve('./fixtures/device-without-destroy.js')], {
-      stdio: 'inherit'
+    const exited = new Int32Array(new SharedArrayBuffer(4))
+
+    const thread = new Thread(require.resolve('./fixtures/device-without-destroy.js'), {
+      data: exited.buffer
     })
 
-    const timeout = setTimeout(() => child.kill(), 15000)
+    const deadline = Date.now() + 15000
 
-    const code = await new Promise((resolve) => child.on('exit', resolve))
+    while (Atomics.load(exited, 0) === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
 
-    clearTimeout(timeout)
+    const exitedOnItsOwn = Atomics.load(exited, 0) === 1
 
-    t.is(code, 0, 'exited on its own')
+    if (!exitedOnItsOwn) thread.terminate()
+
+    thread.join()
+
+    t.ok(exitedOnItsOwn, 'exited on its own')
   }
 )
