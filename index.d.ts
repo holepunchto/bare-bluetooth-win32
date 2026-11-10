@@ -36,11 +36,6 @@ export interface BluetoothLEDeviceEventMap extends EventMap {
 }
 
 export class BluetoothLEDevice extends EventEmitter<BluetoothLEDeviceEventMap> {
-  static readonly CONNECTION_STATUS: {
-    readonly DISCONNECTED: number
-    readonly CONNECTED: number
-  }
-
   static fromBluetoothAddressAsync(
     address: bigint,
     addressType?: number

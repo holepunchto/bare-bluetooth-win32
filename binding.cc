@@ -633,10 +633,10 @@ bare_bluetooth_win32_device_subscribe(js_env_t *env, js_receiver_t, bare_bluetoo
 
     device->owners++;
 
-    err = js_unref_threadsafe_function(env, device->tsfn);
-    assert(err == 0);
-
     err = js_add_teardown_callback<bare_bluetooth_win32_device__on_events_teardown>(env, device, device->teardown);
+    assert(err == 0);
+  } else {
+    err = js_ref_threadsafe_function(env, device->tsfn);
     assert(err == 0);
   }
 
@@ -653,14 +653,22 @@ bare_bluetooth_win32_device_subscribe(js_env_t *env, js_receiver_t, bare_bluetoo
       js_call_threadsafe_function(claim.get(), js_threadsafe_function_blocking);
     });
   } catch (winrt::hresult_error const &error) {
+    err = js_unref_threadsafe_function(env, device->tsfn);
+    assert(err == 0);
+
     err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);
   }
 }
 
 static void
-bare_bluetooth_win32_device_unsubscribe(js_env_t *, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+bare_bluetooth_win32_device_unsubscribe(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+  if (device->closed || device->tsfn == nullptr) return;
+
   device->connection_status_changed_revoker.revoke();
+
+  int err = js_unref_threadsafe_function(env, device->tsfn);
+  assert(err == 0);
 }
 
 static void

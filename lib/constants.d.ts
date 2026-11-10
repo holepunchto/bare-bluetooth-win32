@@ -5,6 +5,12 @@ export const addressType: {
   readonly UNSPECIFIED: number
 }
 
+/** WinRT's BluetoothConnectionStatus, the connectionStatus of BluetoothLEDevice */
+export const connectionStatus: {
+  readonly DISCONNECTED: number
+  readonly CONNECTED: number
+}
+
 /** WinRT's BluetoothLEAdvertisementType, the advertisementType of 'received' */
 export const advertisementType: {
   readonly CONNECTABLE_UNDIRECTED: number

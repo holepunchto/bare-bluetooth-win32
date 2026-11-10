@@ -26,6 +26,7 @@ device.destroy()
 - Creating a device doesn't connect to it: Windows brings the link up with the first GATT operation.
 - Windows may find a device in its cache while the peripheral is absent.
 - `name` is the advertised name until Windows has connected, then the device's own.
+- A `connectionStatusChanged` listener keeps the process alive until it is removed or the device is destroyed.
 - Destroy a device when done with it; its getters throw afterwards.
 
 ## Advertisement filter

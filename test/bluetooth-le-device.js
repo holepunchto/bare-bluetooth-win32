@@ -30,7 +30,7 @@ test(
     t.ok(Object.values(constants.addressType).includes(device.bluetoothAddressType))
     t.is(typeof device.deviceId, 'string')
     t.is(typeof device.name, 'string')
-    t.ok(Object.values(BluetoothLEDevice.CONNECTION_STATUS).includes(device.connectionStatus))
+    t.ok(Object.values(constants.connectionStatus).includes(device.connectionStatus))
 
     const onconnectionstatuschanged = () => {}
 
@@ -48,28 +48,24 @@ test(
   }
 )
 
-test(
-  'a device with a listener and no destroy() lets its thread exit',
-  { skip: address === null },
-  async (t) => {
-    const exited = new Int32Array(new SharedArrayBuffer(4))
+test('removing the last listener lets its thread exit', { skip: address === null }, async (t) => {
+  const exited = new Int32Array(new SharedArrayBuffer(4))
 
-    const thread = new Thread(require.resolve('./fixtures/device-without-destroy.js'), {
-      data: exited.buffer
-    })
+  const thread = new Thread(require.resolve('./fixtures/device-listener-removed.js'), {
+    data: exited.buffer
+  })
 
-    const deadline = Date.now() + 15000
+  const deadline = Date.now() + 15000
 
-    while (Atomics.load(exited, 0) === 0 && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-
-    const exitedOnItsOwn = Atomics.load(exited, 0) === 1
-
-    if (!exitedOnItsOwn) thread.terminate()
-
-    thread.join()
-
-    t.ok(exitedOnItsOwn, 'exited on its own')
+  while (Atomics.load(exited, 0) === 0 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
   }
-)
+
+  const exitedOnItsOwn = Atomics.load(exited, 0) === 1
+
+  if (!exitedOnItsOwn) thread.terminate()
+
+  thread.join()
+
+  t.ok(exitedOnItsOwn, 'exited on its own')
+})
