@@ -26,28 +26,17 @@ using namespace winrt::Windows::Devices::Radios;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Storage::Streams;
 
-struct bare_bluetooth_win32_adapter_result_t {
-  int32_t hresult = 0;
-  std::string message;
-
-  BluetoothAdapter adapter{nullptr};
-  std::string device_id;
-  uint64_t bluetooth_address = 0;
-  bool is_low_energy_supported = false;
-  bool is_central_role_supported = false;
-  bool is_peripheral_role_supported = false;
-};
-
-struct bare_bluetooth_win32_adapter_request_t {
-  js_threadsafe_function_t *tsfn;
-  js_deferred_teardown_t *teardown;
-  IAsyncOperation<BluetoothAdapter> operation{nullptr};
-  bool exiting = false;
-};
-
 static std::string
 bare_bluetooth_win32__error_message(winrt::hresult_error const &error) {
   return std::format("{} (0x{:08X})", winrt::to_string(error.message()), uint32_t(error.code().value));
+}
+
+[[noreturn]] static void
+bare_bluetooth_win32__throw(js_env_t *env, winrt::hresult_error const &error) {
+  int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+  assert(err == 0);
+
+  throw js_pending_exception;
 }
 
 static std::string
@@ -71,51 +60,24 @@ bare_bluetooth_win32__buffer(std::span<uint8_t> bytes) {
   return buffer;
 }
 
-struct bare_bluetooth_win32_adapter_t {
-  BluetoothAdapter winrt_adapter;
+template <typename T>
+struct bare_bluetooth_win32_async_request_t {
+  js_threadsafe_function_t *tsfn;
+  js_deferred_teardown_t *teardown;
+  IAsyncOperation<T> operation{nullptr};
+  bool exiting = false;
 };
 
+template <typename T>
+struct bare_bluetooth_win32_async_result_t {
+  int32_t hresult = 0;
+  std::string message;
+  T value{nullptr};
+};
+
+template <typename T, js_object_t (*to_js)(js_env_t *, T const &)>
 static void
-bare_bluetooth_win32_adapter__on_wrapper_finalize(js_env_t *, bare_bluetooth_win32_adapter_t *adapter) {
-  delete adapter;
-}
-
-static js_object_t
-bare_bluetooth_win32_adapter__to_js(js_env_t *env, bare_bluetooth_win32_adapter_result_t *result) {
-  int err;
-
-  js_object_t adapter;
-
-  if (!result->adapter) {
-    err = js_get_null(env, adapter);
-    assert(err == 0);
-
-    return adapter;
-  }
-
-  err = js_create_object(
-    env,
-    adapter,
-    js_property_t("deviceId", result->device_id.c_str()),
-    js_property_t("bluetoothAddress", js_biguint64_t(result->bluetooth_address)),
-    js_property_t("isLowEnergySupported", result->is_low_energy_supported),
-    js_property_t("isCentralRoleSupported", result->is_central_role_supported),
-    js_property_t("isPeripheralRoleSupported", result->is_peripheral_role_supported)
-  );
-  assert(err == 0);
-
-  js_external_t<bare_bluetooth_win32_adapter_t> adapter_wrapper;
-  err = js_create_external<bare_bluetooth_win32_adapter__on_wrapper_finalize>(env, new bare_bluetooth_win32_adapter_t{result->adapter}, adapter_wrapper);
-  assert(err == 0);
-
-  err = js_set_property(env, adapter, "wrapper", adapter_wrapper);
-  assert(err == 0);
-
-  return adapter;
-}
-
-static void
-bare_bluetooth_win32_adapter__on_result(js_env_t *env, js_function_t<void, js_object_t, js_object_t> callback, bare_bluetooth_win32_adapter_request_t *request, bare_bluetooth_win32_adapter_result_t *result) {
+bare_bluetooth_win32__async_on_result(js_env_t *env, js_function_t<void, js_object_t, js_object_t> callback, bare_bluetooth_win32_async_request_t<T> *request, bare_bluetooth_win32_async_result_t<T> *result) {
   int err;
 
   if (request->exiting) {
@@ -128,60 +90,71 @@ bare_bluetooth_win32_adapter__on_result(js_env_t *env, js_function_t<void, js_ob
   assert(err == 0);
 
   js_object_t error;
-  js_object_t adapter;
+  js_object_t value;
+
+  if (result->hresult == 0) {
+    try {
+      value = to_js(env, result->value);
+    } catch (winrt::hresult_error const &e) {
+      result->hresult = e.code().value;
+      result->message = bare_bluetooth_win32__error_message(e);
+    }
+  }
 
   if (result->hresult != 0) {
     err = js_create_error(env, result->message.c_str(), error);
     assert(err == 0);
 
-    err = js_get_null(env, adapter);
+    err = js_get_null(env, value);
     assert(err == 0);
   } else {
     err = js_get_null(env, error);
     assert(err == 0);
-
-    adapter = bare_bluetooth_win32_adapter__to_js(env, result);
   }
 
   delete result;
 
-  err = js_call_function(env, callback, error, adapter);
+  err = js_call_function(env, callback, error, value);
   assert(err == 0);
 
   err = js_close_handle_scope(env, scope);
   assert(err == 0);
 }
 
+template <typename T>
 static void
-bare_bluetooth_win32_adapter__on_finalize(js_env_t *, bare_bluetooth_win32_adapter_request_t *request) {
+bare_bluetooth_win32__async_on_finalize(js_env_t *, bare_bluetooth_win32_async_request_t<T> *request) {
   int err = js_finish_teardown_callback(request->teardown);
   assert(err == 0);
 
   delete request;
 }
 
+template <typename T>
 static void
-bare_bluetooth_win32_adapter__on_teardown(js_deferred_teardown_t *, bare_bluetooth_win32_adapter_request_t *request) {
+bare_bluetooth_win32__async_on_teardown(js_deferred_teardown_t *, bare_bluetooth_win32_async_request_t<T> *request) {
   request->exiting = true;
-  request->operation.Cancel();
-}
-
-static void
-bare_bluetooth_win32_adapter__on_completed(bare_bluetooth_win32_adapter_request_t *request, IAsyncOperation<BluetoothAdapter> const &operation) {
-  int err;
-
-  auto *result = new bare_bluetooth_win32_adapter_result_t();
 
   try {
-    BluetoothAdapter adapter = operation.GetResults();
+    request->operation.Cancel();
+  } catch (winrt::hresult_error const &) {
+  }
+}
 
-    if (adapter) {
-      result->adapter = adapter;
-      result->device_id = winrt::to_string(adapter.DeviceId());
-      result->bluetooth_address = adapter.BluetoothAddress();
-      result->is_low_energy_supported = adapter.IsLowEnergySupported();
-      result->is_central_role_supported = adapter.IsCentralRoleSupported();
-      result->is_peripheral_role_supported = adapter.IsPeripheralRoleSupported();
+template <typename T>
+static void
+bare_bluetooth_win32__async_on_completed(bare_bluetooth_win32_async_request_t<T> *request, IAsyncOperation<T> const &operation, AsyncStatus status) {
+  int err;
+
+  auto *result = new bare_bluetooth_win32_async_result_t<T>();
+
+  try {
+    if (status == AsyncStatus::Completed) {
+      result->value = operation.GetResults();
+    } else if (status == AsyncStatus::Canceled) {
+      throw winrt::hresult_canceled();
+    } else {
+      throw winrt::hresult_error(operation.ErrorCode());
     }
   } catch (winrt::hresult_error const &error) {
     result->hresult = error.code().value;
@@ -195,14 +168,15 @@ bare_bluetooth_win32_adapter__on_completed(bare_bluetooth_win32_adapter_request_
   assert(err == 0);
 }
 
+template <typename T, js_object_t (*to_js)(js_env_t *, T const &), typename F>
 static void
-bare_bluetooth_win32_adapter_get_default(js_env_t *env, js_receiver_t, js_function_t<void, js_object_t, js_object_t> callback) {
+bare_bluetooth_win32__async(js_env_t *env, js_function_t<void, js_object_t, js_object_t> callback, F start) {
   int err;
 
-  auto *request = new bare_bluetooth_win32_adapter_request_t();
+  auto *request = new bare_bluetooth_win32_async_request_t<T>();
 
   try {
-    request->operation = BluetoothAdapter::GetDefaultAsync();
+    request->operation = start();
   } catch (winrt::hresult_error const &error) {
     delete request;
 
@@ -212,15 +186,15 @@ bare_bluetooth_win32_adapter_get_default(js_env_t *env, js_receiver_t, js_functi
     return;
   }
 
-  err = js_create_threadsafe_function<bare_bluetooth_win32_adapter__on_result, bare_bluetooth_win32_adapter__on_finalize, bare_bluetooth_win32_adapter_request_t, bare_bluetooth_win32_adapter_result_t>(env, callback, 0, 1, request, request->tsfn);
+  err = js_create_threadsafe_function<bare_bluetooth_win32__async_on_result<T, to_js>, bare_bluetooth_win32__async_on_finalize<T>, bare_bluetooth_win32_async_request_t<T>, bare_bluetooth_win32_async_result_t<T>>(env, callback, 0, 1, request, request->tsfn);
   assert(err == 0);
 
-  err = js_add_teardown_callback<bare_bluetooth_win32_adapter__on_teardown>(env, request, request->teardown);
+  err = js_add_teardown_callback<bare_bluetooth_win32__async_on_teardown<T>>(env, request, request->teardown);
   assert(err == 0);
 
   try {
-    request->operation.Completed([request](IAsyncOperation<BluetoothAdapter> const &operation, AsyncStatus) {
-      bare_bluetooth_win32_adapter__on_completed(request, operation);
+    request->operation.Completed([request](IAsyncOperation<T> const &operation, AsyncStatus status) {
+      bare_bluetooth_win32__async_on_completed(request, operation, status);
     });
   } catch (winrt::hresult_error const &error) {
     err = js_release_threadsafe_function(request->tsfn);
@@ -231,19 +205,55 @@ bare_bluetooth_win32_adapter_get_default(js_env_t *env, js_receiver_t, js_functi
   }
 }
 
-struct bare_bluetooth_win32_radio_result_t {
-  int32_t hresult = 0;
-  std::string message;
-
-  Radio radio{nullptr};
+struct bare_bluetooth_win32_adapter_t {
+  BluetoothAdapter winrt_adapter;
 };
 
-struct bare_bluetooth_win32_radio_request_t {
-  js_threadsafe_function_t *tsfn;
-  js_deferred_teardown_t *teardown;
-  IAsyncOperation<Radio> operation{nullptr};
-  bool exiting = false;
-};
+static void
+bare_bluetooth_win32_adapter__on_wrapper_finalize(js_env_t *, bare_bluetooth_win32_adapter_t *adapter) {
+  delete adapter;
+}
+
+static js_object_t
+bare_bluetooth_win32_adapter__to_js(js_env_t *env, BluetoothAdapter const &handle) {
+  int err;
+
+  js_object_t adapter;
+
+  if (!handle) {
+    err = js_get_null(env, adapter);
+    assert(err == 0);
+
+    return adapter;
+  }
+
+  err = js_create_object(
+    env,
+    adapter,
+    js_property_t("deviceId", winrt::to_string(handle.DeviceId()).c_str()),
+    js_property_t("bluetoothAddress", js_biguint64_t(handle.BluetoothAddress())),
+    js_property_t("isLowEnergySupported", bool(handle.IsLowEnergySupported())),
+    js_property_t("isCentralRoleSupported", bool(handle.IsCentralRoleSupported())),
+    js_property_t("isPeripheralRoleSupported", bool(handle.IsPeripheralRoleSupported()))
+  );
+  assert(err == 0);
+
+  js_external_t<bare_bluetooth_win32_adapter_t> adapter_wrapper;
+  err = js_create_external<bare_bluetooth_win32_adapter__on_wrapper_finalize>(env, new bare_bluetooth_win32_adapter_t{handle}, adapter_wrapper);
+  assert(err == 0);
+
+  err = js_set_property(env, adapter, "wrapper", adapter_wrapper);
+  assert(err == 0);
+
+  return adapter;
+}
+
+static void
+bare_bluetooth_win32_adapter_get_default(js_env_t *env, js_receiver_t, js_function_t<void, js_object_t, js_object_t> callback) {
+  bare_bluetooth_win32__async<BluetoothAdapter, bare_bluetooth_win32_adapter__to_js>(env, callback, [] {
+    return BluetoothAdapter::GetDefaultAsync();
+  });
+}
 
 struct bare_bluetooth_win32_radio_t {
   Radio winrt_radio;
@@ -279,12 +289,12 @@ bare_bluetooth_win32_radio__on_wrapper_finalize(js_env_t *, bare_bluetooth_win32
 }
 
 static js_object_t
-bare_bluetooth_win32_radio__to_js(js_env_t *env, bare_bluetooth_win32_radio_result_t *result) {
+bare_bluetooth_win32_radio__to_js(js_env_t *env, Radio const &handle) {
   int err;
 
   js_object_t radio;
 
-  if (!result->radio) {
+  if (!handle) {
     err = js_get_null(env, radio);
     assert(err == 0);
 
@@ -295,7 +305,7 @@ bare_bluetooth_win32_radio__to_js(js_env_t *env, bare_bluetooth_win32_radio_resu
   assert(err == 0);
 
   js_external_t<bare_bluetooth_win32_radio_t> radio_wrapper;
-  err = js_create_external<bare_bluetooth_win32_radio__on_wrapper_finalize>(env, new bare_bluetooth_win32_radio_t{result->radio}, radio_wrapper);
+  err = js_create_external<bare_bluetooth_win32_radio__on_wrapper_finalize>(env, new bare_bluetooth_win32_radio_t{handle}, radio_wrapper);
   assert(err == 0);
 
   err = js_set_property(env, radio, "wrapper", radio_wrapper);
@@ -305,111 +315,10 @@ bare_bluetooth_win32_radio__to_js(js_env_t *env, bare_bluetooth_win32_radio_resu
 }
 
 static void
-bare_bluetooth_win32_radio__on_result(js_env_t *env, js_function_t<void, js_object_t, js_object_t> callback, bare_bluetooth_win32_radio_request_t *request, bare_bluetooth_win32_radio_result_t *result) {
-  int err;
-
-  if (request->exiting) {
-    delete result;
-    return;
-  }
-
-  js_handle_scope_t *scope;
-  err = js_open_handle_scope(env, &scope);
-  assert(err == 0);
-
-  js_object_t error;
-  js_object_t radio;
-
-  if (result->hresult != 0) {
-    err = js_create_error(env, result->message.c_str(), error);
-    assert(err == 0);
-
-    err = js_get_null(env, radio);
-    assert(err == 0);
-  } else {
-    err = js_get_null(env, error);
-    assert(err == 0);
-
-    radio = bare_bluetooth_win32_radio__to_js(env, result);
-  }
-
-  delete result;
-
-  err = js_call_function(env, callback, error, radio);
-  assert(err == 0);
-
-  err = js_close_handle_scope(env, scope);
-  assert(err == 0);
-}
-
-static void
-bare_bluetooth_win32_radio__on_finalize(js_env_t *, bare_bluetooth_win32_radio_request_t *request) {
-  int err = js_finish_teardown_callback(request->teardown);
-  assert(err == 0);
-
-  delete request;
-}
-
-static void
-bare_bluetooth_win32_radio__on_teardown(js_deferred_teardown_t *, bare_bluetooth_win32_radio_request_t *request) {
-  request->exiting = true;
-  request->operation.Cancel();
-}
-
-static void
-bare_bluetooth_win32_radio__on_completed(bare_bluetooth_win32_radio_request_t *request, IAsyncOperation<Radio> const &operation) {
-  int err;
-
-  auto *result = new bare_bluetooth_win32_radio_result_t();
-
-  try {
-    result->radio = operation.GetResults();
-  } catch (winrt::hresult_error const &error) {
-    result->hresult = error.code().value;
-    result->message = bare_bluetooth_win32__error_message(error);
-  }
-
-  err = js_call_threadsafe_function(request->tsfn, result, js_threadsafe_function_blocking);
-  if (err < 0) delete result;
-
-  err = js_release_threadsafe_function(request->tsfn);
-  assert(err == 0);
-}
-
-static void
 bare_bluetooth_win32_adapter_get_radio(js_env_t *env, js_receiver_t, bare_bluetooth_win32_adapter_t *adapter, js_function_t<void, js_object_t, js_object_t> callback) {
-  int err;
-
-  auto *request = new bare_bluetooth_win32_radio_request_t();
-
-  try {
-    request->operation = adapter->winrt_adapter.GetRadioAsync();
-  } catch (winrt::hresult_error const &error) {
-    delete request;
-
-    err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
-    assert(err == 0);
-
-    return;
-  }
-
-  err = js_create_threadsafe_function<bare_bluetooth_win32_radio__on_result, bare_bluetooth_win32_radio__on_finalize, bare_bluetooth_win32_radio_request_t, bare_bluetooth_win32_radio_result_t>(env, callback, 0, 1, request, request->tsfn);
-  assert(err == 0);
-
-  err = js_add_teardown_callback<bare_bluetooth_win32_radio__on_teardown>(env, request, request->teardown);
-  assert(err == 0);
-
-  try {
-    request->operation.Completed([request](IAsyncOperation<Radio> const &operation, AsyncStatus) {
-      bare_bluetooth_win32_radio__on_completed(request, operation);
-    });
-  } catch (winrt::hresult_error const &error) {
-    err = js_release_threadsafe_function(request->tsfn);
-    assert(err == 0);
-
-    err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
-    assert(err == 0);
-  }
+  bare_bluetooth_win32__async<Radio, bare_bluetooth_win32_radio__to_js>(env, callback, [adapter] {
+    return adapter->winrt_adapter.GetRadioAsync();
+  });
 }
 
 static int32_t
@@ -522,6 +431,251 @@ bare_bluetooth_win32_radio_destroy(js_env_t *, js_receiver_t, bare_bluetooth_win
   bare_bluetooth_win32_radio__close_events(radio);
 }
 
+struct bare_bluetooth_win32_device_t {
+  BluetoothLEDevice handle;
+  BluetoothLEDevice::ConnectionStatusChanged_revoker connection_status_changed_revoker;
+  js_ref_t *ctx = nullptr;
+  js_threadsafe_function_t *tsfn = nullptr;
+  js_deferred_teardown_t *teardown = nullptr;
+  int owners = 1;
+  bool closed = false;
+};
+
+static void
+bare_bluetooth_win32_device__close(bare_bluetooth_win32_device_t *device) {
+  int err;
+
+  if (device->closed) return;
+
+  device->closed = true;
+
+  device->connection_status_changed_revoker.revoke();
+
+  try {
+    device->handle.Close();
+  } catch (winrt::hresult_error const &) {
+  }
+
+  device->handle = nullptr;
+
+  if (device->tsfn == nullptr) return;
+
+  err = js_release_threadsafe_function(device->tsfn);
+  assert(err == 0);
+}
+
+static bool
+bare_bluetooth_win32_device__throw_if_closed(js_env_t *env, bare_bluetooth_win32_device_t *device) {
+  if (!device->closed) return false;
+
+  int err = js_throw_error(env, nullptr, "BluetoothLEDevice is destroyed");
+  assert(err == 0);
+
+  return true;
+}
+
+static void
+bare_bluetooth_win32_device__on_wrapper_finalize(js_env_t *, bare_bluetooth_win32_device_t *device) {
+  bare_bluetooth_win32_device__close(device);
+
+  if (--device->owners == 0) delete device;
+}
+
+static js_object_t
+bare_bluetooth_win32_device__to_js(js_env_t *env, BluetoothLEDevice const &handle) {
+  int err;
+
+  js_object_t device;
+
+  if (!handle) {
+    err = js_get_null(env, device);
+    assert(err == 0);
+
+    return device;
+  }
+
+  err = js_create_object(env, device);
+  assert(err == 0);
+
+  js_external_t<bare_bluetooth_win32_device_t> device_wrapper;
+  err = js_create_external<bare_bluetooth_win32_device__on_wrapper_finalize>(env, new bare_bluetooth_win32_device_t{handle}, device_wrapper);
+  assert(err == 0);
+
+  err = js_set_property(env, device, "wrapper", device_wrapper);
+  assert(err == 0);
+
+  return device;
+}
+
+static void
+bare_bluetooth_win32_device_get_from_bluetooth_address(js_env_t *env, js_receiver_t, js_biguint64_t address, std::optional<int32_t> address_type, js_function_t<void, js_object_t, js_object_t> callback) {
+  bare_bluetooth_win32__async<BluetoothLEDevice, bare_bluetooth_win32_device__to_js>(env, callback, [address, address_type] {
+    if (address_type) return BluetoothLEDevice::FromBluetoothAddressAsync(uint64_t(address), BluetoothAddressType(*address_type));
+
+    return BluetoothLEDevice::FromBluetoothAddressAsync(uint64_t(address));
+  });
+}
+
+static std::string
+bare_bluetooth_win32_device_get_id(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+  if (bare_bluetooth_win32_device__throw_if_closed(env, device)) throw js_pending_exception;
+
+  try {
+    return winrt::to_string(device->handle.DeviceId());
+  } catch (winrt::hresult_error const &error) {
+    bare_bluetooth_win32__throw(env, error);
+  }
+}
+
+static std::string
+bare_bluetooth_win32_device_get_name(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+  if (bare_bluetooth_win32_device__throw_if_closed(env, device)) throw js_pending_exception;
+
+  try {
+    return winrt::to_string(device->handle.Name());
+  } catch (winrt::hresult_error const &error) {
+    bare_bluetooth_win32__throw(env, error);
+  }
+}
+
+static js_biguint64_t
+bare_bluetooth_win32_device_get_bluetooth_address(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+  if (bare_bluetooth_win32_device__throw_if_closed(env, device)) return 0;
+
+  try {
+    return device->handle.BluetoothAddress();
+  } catch (winrt::hresult_error const &error) {
+    int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+    assert(err == 0);
+
+    return 0;
+  }
+}
+
+static int32_t
+bare_bluetooth_win32_device_get_bluetooth_address_type(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+  if (bare_bluetooth_win32_device__throw_if_closed(env, device)) return 0;
+
+  try {
+    return int32_t(device->handle.BluetoothAddressType());
+  } catch (winrt::hresult_error const &error) {
+    int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+    assert(err == 0);
+
+    return 0;
+  }
+}
+
+static int32_t
+bare_bluetooth_win32_device_get_connection_status(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+  if (bare_bluetooth_win32_device__throw_if_closed(env, device)) return 0;
+
+  try {
+    return int32_t(device->handle.ConnectionStatus());
+  } catch (winrt::hresult_error const &error) {
+    int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+    assert(err == 0);
+
+    return 0;
+  }
+}
+
+static void
+bare_bluetooth_win32_device__on_connection_status_changed(js_env_t *env, js_function_t<void, js_receiver_t> function, bare_bluetooth_win32_device_t *device, void *) {
+  int err;
+
+  if (device->closed) return;
+
+  js_handle_scope_t *scope;
+  err = js_open_handle_scope(env, &scope);
+  assert(err == 0);
+
+  js_value_t *receiver;
+  err = js_get_reference_value(env, device->ctx, &receiver);
+  assert(err == 0);
+
+  if (receiver != nullptr) js_call_function(env, function, js_receiver_t(receiver));
+
+  err = js_close_handle_scope(env, scope);
+  assert(err == 0);
+}
+
+static void
+bare_bluetooth_win32_device__on_events_finalize(js_env_t *env, bare_bluetooth_win32_device_t *device) {
+  int err;
+
+  err = js_delete_reference(env, device->ctx);
+  assert(err == 0);
+
+  err = js_finish_teardown_callback(device->teardown);
+  assert(err == 0);
+
+  if (--device->owners == 0) delete device;
+}
+
+static void
+bare_bluetooth_win32_device__on_events_teardown(js_deferred_teardown_t *, bare_bluetooth_win32_device_t *device) {
+  bare_bluetooth_win32_device__close(device);
+}
+
+static void
+bare_bluetooth_win32_device_subscribe(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device, js_object_t ctx, js_function_t<void, js_receiver_t> on_connection_status_changed) {
+  int err;
+
+  if (bare_bluetooth_win32_device__throw_if_closed(env, device)) return;
+
+  if (device->tsfn == nullptr) {
+    err = js_create_reference(env, static_cast<js_value_t *>(ctx), 0, &device->ctx);
+    assert(err == 0);
+
+    err = js_create_threadsafe_function<bare_bluetooth_win32_device__on_connection_status_changed, bare_bluetooth_win32_device__on_events_finalize, bare_bluetooth_win32_device_t, void>(env, on_connection_status_changed, 0, 1, device, device->tsfn);
+    assert(err == 0);
+
+    device->owners++;
+
+    err = js_add_teardown_callback<bare_bluetooth_win32_device__on_events_teardown>(env, device, device->teardown);
+    assert(err == 0);
+  } else {
+    err = js_ref_threadsafe_function(env, device->tsfn);
+    assert(err == 0);
+  }
+
+  err = js_acquire_threadsafe_function(device->tsfn);
+  assert(err == 0);
+
+  std::shared_ptr<js_threadsafe_function_t> claim(device->tsfn, [](js_threadsafe_function_t *tsfn) {
+    int err = js_release_threadsafe_function(tsfn);
+    assert(err == 0);
+  });
+
+  try {
+    device->connection_status_changed_revoker = device->handle.ConnectionStatusChanged(winrt::auto_revoke, [claim](BluetoothLEDevice const &, IInspectable const &) {
+      js_call_threadsafe_function(claim.get(), js_threadsafe_function_blocking);
+    });
+  } catch (winrt::hresult_error const &error) {
+    err = js_unref_threadsafe_function(env, device->tsfn);
+    assert(err == 0);
+
+    err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+    assert(err == 0);
+  }
+}
+
+static void
+bare_bluetooth_win32_device_unsubscribe(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+  if (device->closed || device->tsfn == nullptr) return;
+
+  device->connection_status_changed_revoker.revoke();
+
+  int err = js_unref_threadsafe_function(env, device->tsfn);
+  assert(err == 0);
+}
+
+static void
+bare_bluetooth_win32_device_destroy(js_env_t *, js_receiver_t, bare_bluetooth_win32_device_t *device) {
+  bare_bluetooth_win32_device__close(device);
+}
+
 static js_typedarray_t<uint8_t>
 bare_bluetooth_win32__bytes(js_env_t *env, IBuffer const &buffer) {
   int err;
@@ -593,14 +747,6 @@ struct bare_bluetooth_win32_filter_t {
 static void
 bare_bluetooth_win32_filter__on_wrapper_finalize(js_env_t *, bare_bluetooth_win32_filter_t *filter) {
   delete filter;
-}
-
-[[noreturn]] static void
-bare_bluetooth_win32__throw(js_env_t *env, winrt::hresult_error const &error) {
-  int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
-  assert(err == 0);
-
-  throw js_pending_exception;
 }
 
 static js_external_t<bare_bluetooth_win32_advertisement_t>
@@ -1330,6 +1476,15 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("radioSubscribe", bare_bluetooth_win32_radio_subscribe)
   V("radioUnsubscribe", bare_bluetooth_win32_radio_unsubscribe)
   V("radioDestroy", bare_bluetooth_win32_radio_destroy)
+  V("getDeviceFromBluetoothAddress", bare_bluetooth_win32_device_get_from_bluetooth_address)
+  V("getDeviceId", bare_bluetooth_win32_device_get_id)
+  V("getDeviceName", bare_bluetooth_win32_device_get_name)
+  V("getDeviceBluetoothAddress", bare_bluetooth_win32_device_get_bluetooth_address)
+  V("getDeviceBluetoothAddressType", bare_bluetooth_win32_device_get_bluetooth_address_type)
+  V("getDeviceConnectionStatus", bare_bluetooth_win32_device_get_connection_status)
+  V("subscribeDevice", bare_bluetooth_win32_device_subscribe)
+  V("unsubscribeDevice", bare_bluetooth_win32_device_unsubscribe)
+  V("destroyDevice", bare_bluetooth_win32_device_destroy)
   V("watcherInit", bare_bluetooth_win32_watcher_init)
   V("watcherStart", bare_bluetooth_win32_watcher_start)
   V("watcherStop", bare_bluetooth_win32_watcher_stop)
@@ -1367,6 +1522,8 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("RADIO_STATE_ON", RadioState::On)
   V("RADIO_STATE_OFF", RadioState::Off)
   V("RADIO_STATE_DISABLED", RadioState::Disabled)
+  V("CONNECTION_STATUS_DISCONNECTED", BluetoothConnectionStatus::Disconnected)
+  V("CONNECTION_STATUS_CONNECTED", BluetoothConnectionStatus::Connected)
   V("WATCHER_STATUS_CREATED", BluetoothLEAdvertisementWatcherStatus::Created)
   V("WATCHER_STATUS_STARTED", BluetoothLEAdvertisementWatcherStatus::Started)
   V("WATCHER_STATUS_STOPPING", BluetoothLEAdvertisementWatcherStatus::Stopping)

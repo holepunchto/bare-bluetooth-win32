@@ -31,6 +31,27 @@ export class Radio extends EventEmitter<RadioEventMap> {
   [Symbol.dispose](): void
 }
 
+export interface BluetoothLEDeviceEventMap extends EventMap {
+  connectionStatusChanged: []
+}
+
+export class BluetoothLEDevice extends EventEmitter<BluetoothLEDeviceEventMap> {
+  static fromBluetoothAddressAsync(
+    address: bigint,
+    addressType?: number
+  ): Promise<BluetoothLEDevice | null>
+
+  readonly deviceId: string
+  readonly name: string
+  readonly bluetoothAddress: bigint
+  readonly bluetoothAddressType: number
+  readonly connectionStatus: number
+
+  destroy(): void
+
+  [Symbol.dispose](): void
+}
+
 export interface BluetoothLEAdvertisementDataSection {
   dataType: number
   data: Uint8Array

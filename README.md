@@ -11,7 +11,23 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-`BluetoothAdapter`, `Radio`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
+`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
+
+## Device
+
+```js
+const { BluetoothLEDevice } = require('bare-bluetooth-win32')
+
+const device = await BluetoothLEDevice.fromBluetoothAddressAsync(address) // null if Windows doesn't know it
+device.on('connectionStatusChanged', () => console.log(device.connectionStatus))
+device.destroy()
+```
+
+- Creating a device doesn't connect to it: Windows brings the link up with the first GATT operation.
+- Windows may find a device in its cache while the peripheral is absent.
+- `name` is the advertised name until Windows has connected, then the device's own.
+- A `connectionStatusChanged` listener keeps the process alive until it is removed or the device is destroyed.
+- Destroy a device when done with it; its getters throw afterwards.
 
 ## Advertisement filter
 
@@ -65,6 +81,8 @@ bare-make install
 ```console
 npm test
 ```
+
+The device tests that need a connectable peripheral run when `BARE_BLUETOOTH_TEST_ADDRESS` holds its address in hex, and are skipped otherwise.
 
 ## License
 

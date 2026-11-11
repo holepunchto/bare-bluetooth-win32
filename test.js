@@ -1,5 +1,6 @@
 require('./test/bluetooth-adapter')
 require('./test/radio')
+require('./test/bluetooth-le-device')
 require('./test/bluetooth-le-advertisement-watcher')
 require('./test/bluetooth-le-advertisement')
 require('./test/bluetooth-le-advertisement-filter')
