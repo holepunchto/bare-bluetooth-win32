@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 #include <winrt/windows.devices.bluetooth.advertisement.h>
+#include <winrt/windows.devices.bluetooth.genericattributeprofile.h>
 #include <winrt/windows.devices.bluetooth.h>
 #include <winrt/windows.devices.radios.h>
 #include <winrt/windows.foundation.collections.h>
@@ -22,6 +23,7 @@
 
 using namespace winrt::Windows::Devices::Bluetooth;
 using namespace winrt::Windows::Devices::Bluetooth::Advertisement;
+using namespace winrt::Windows::Devices::Bluetooth::GenericAttributeProfile;
 using namespace winrt::Windows::Devices::Radios;
 using namespace winrt::Windows::Foundation;
 using namespace winrt::Windows::Storage::Streams;
@@ -674,6 +676,131 @@ bare_bluetooth_win32_device_unsubscribe(js_env_t *env, js_receiver_t, bare_bluet
 static void
 bare_bluetooth_win32_device_destroy(js_env_t *, js_receiver_t, bare_bluetooth_win32_device_t *device) {
   bare_bluetooth_win32_device__close(device);
+}
+
+struct bare_bluetooth_win32_service_t {
+  GattDeviceService handle;
+  bool closed = false;
+};
+
+static void
+bare_bluetooth_win32_service__close(bare_bluetooth_win32_service_t *service) {
+  if (service->closed) return;
+
+  service->closed = true;
+
+  try {
+    service->handle.Close();
+  } catch (winrt::hresult_error const &) {
+  }
+
+  service->handle = nullptr;
+}
+
+static bool
+bare_bluetooth_win32_service__throw_if_closed(js_env_t *env, bare_bluetooth_win32_service_t *service) {
+  if (!service->closed) return false;
+
+  int err = js_throw_error(env, nullptr, "GattDeviceService is destroyed");
+  assert(err == 0);
+
+  return true;
+}
+
+static void
+bare_bluetooth_win32_service__on_wrapper_finalize(js_env_t *, bare_bluetooth_win32_service_t *service) {
+  delete service;
+}
+
+static js_object_t
+bare_bluetooth_win32_services_result__to_js(js_env_t *env, GattDeviceServicesResult const &handle) {
+  int err;
+
+  std::vector<js_external_t<bare_bluetooth_win32_service_t>> services;
+
+  for (auto const &service : handle.Services()) {
+    js_external_t<bare_bluetooth_win32_service_t> wrapper;
+    err = js_create_external<bare_bluetooth_win32_service__on_wrapper_finalize>(env, new bare_bluetooth_win32_service_t{service}, wrapper);
+    assert(err == 0);
+
+    services.push_back(wrapper);
+  }
+
+  auto protocol_error = handle.ProtocolError();
+
+  js_value_t *protocol_error_value;
+  if (protocol_error) err = js_create_int32(env, protocol_error.Value(), &protocol_error_value);
+  else err = js_get_null(env, &protocol_error_value);
+  assert(err == 0);
+
+  js_object_t result;
+  err = js_create_object(
+    env,
+    result,
+    js_property_t("status", int32_t(handle.Status())),
+    js_property_t("protocolError", js_handle_t(protocol_error_value)),
+    js_property_t("services", std::move(services))
+  );
+  assert(err == 0);
+
+  return result;
+}
+
+static void
+bare_bluetooth_win32_device_get_gatt_services(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device, std::optional<int32_t> cache_mode, js_function_t<void, js_object_t, js_object_t> callback) {
+  if (bare_bluetooth_win32_device__throw_if_closed(env, device)) return;
+
+  auto handle = device->handle;
+
+  bare_bluetooth_win32__async<GattDeviceServicesResult, bare_bluetooth_win32_services_result__to_js>(env, callback, [handle, cache_mode] {
+    if (cache_mode) return handle.GetGattServicesAsync(BluetoothCacheMode(*cache_mode));
+
+    return handle.GetGattServicesAsync();
+  });
+}
+
+static void
+bare_bluetooth_win32_device_get_gatt_services_for_uuid(js_env_t *env, js_receiver_t, bare_bluetooth_win32_device_t *device, std::string uuid, std::optional<int32_t> cache_mode, js_function_t<void, js_object_t, js_object_t> callback) {
+  if (bare_bluetooth_win32_device__throw_if_closed(env, device)) return;
+
+  auto handle = device->handle;
+  auto service_uuid = winrt::guid(uuid);
+
+  bare_bluetooth_win32__async<GattDeviceServicesResult, bare_bluetooth_win32_services_result__to_js>(env, callback, [handle, service_uuid, cache_mode] {
+    if (cache_mode) return handle.GetGattServicesForUuidAsync(service_uuid, BluetoothCacheMode(*cache_mode));
+
+    return handle.GetGattServicesForUuidAsync(service_uuid);
+  });
+}
+
+static std::string
+bare_bluetooth_win32_service_get_uuid(js_env_t *env, js_receiver_t, bare_bluetooth_win32_service_t *service) {
+  if (bare_bluetooth_win32_service__throw_if_closed(env, service)) throw js_pending_exception;
+
+  try {
+    return bare_bluetooth_win32__uuid_to_string(service->handle.Uuid());
+  } catch (winrt::hresult_error const &error) {
+    bare_bluetooth_win32__throw(env, error);
+  }
+}
+
+static uint32_t
+bare_bluetooth_win32_service_get_attribute_handle(js_env_t *env, js_receiver_t, bare_bluetooth_win32_service_t *service) {
+  if (bare_bluetooth_win32_service__throw_if_closed(env, service)) return 0;
+
+  try {
+    return service->handle.AttributeHandle();
+  } catch (winrt::hresult_error const &error) {
+    int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+    assert(err == 0);
+
+    return 0;
+  }
+}
+
+static void
+bare_bluetooth_win32_service_destroy(js_env_t *, js_receiver_t, bare_bluetooth_win32_service_t *service) {
+  bare_bluetooth_win32_service__close(service);
 }
 
 static js_typedarray_t<uint8_t>
@@ -1485,6 +1612,11 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("subscribeDevice", bare_bluetooth_win32_device_subscribe)
   V("unsubscribeDevice", bare_bluetooth_win32_device_unsubscribe)
   V("destroyDevice", bare_bluetooth_win32_device_destroy)
+  V("getDeviceGattServices", bare_bluetooth_win32_device_get_gatt_services)
+  V("getDeviceGattServicesForUuid", bare_bluetooth_win32_device_get_gatt_services_for_uuid)
+  V("getServiceUuid", bare_bluetooth_win32_service_get_uuid)
+  V("getServiceAttributeHandle", bare_bluetooth_win32_service_get_attribute_handle)
+  V("destroyService", bare_bluetooth_win32_service_destroy)
   V("watcherInit", bare_bluetooth_win32_watcher_init)
   V("watcherStart", bare_bluetooth_win32_watcher_start)
   V("watcherStop", bare_bluetooth_win32_watcher_stop)
@@ -1524,6 +1656,12 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("RADIO_STATE_DISABLED", RadioState::Disabled)
   V("CONNECTION_STATUS_DISCONNECTED", BluetoothConnectionStatus::Disconnected)
   V("CONNECTION_STATUS_CONNECTED", BluetoothConnectionStatus::Connected)
+  V("GATT_COMMUNICATION_STATUS_SUCCESS", GattCommunicationStatus::Success)
+  V("GATT_COMMUNICATION_STATUS_UNREACHABLE", GattCommunicationStatus::Unreachable)
+  V("GATT_COMMUNICATION_STATUS_PROTOCOL_ERROR", GattCommunicationStatus::ProtocolError)
+  V("GATT_COMMUNICATION_STATUS_ACCESS_DENIED", GattCommunicationStatus::AccessDenied)
+  V("CACHE_MODE_CACHED", BluetoothCacheMode::Cached)
+  V("CACHE_MODE_UNCACHED", BluetoothCacheMode::Uncached)
   V("WATCHER_STATUS_CREATED", BluetoothLEAdvertisementWatcherStatus::Created)
   V("WATCHER_STATUS_STARTED", BluetoothLEAdvertisementWatcherStatus::Started)
   V("WATCHER_STATUS_STOPPING", BluetoothLEAdvertisementWatcherStatus::Stopping)

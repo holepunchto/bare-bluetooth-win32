@@ -1,6 +1,8 @@
 exports.BluetoothAdapter = require('./lib/bluetooth-adapter')
 exports.Radio = require('./lib/radio')
 exports.BluetoothLEDevice = require('./lib/bluetooth-le-device')
+exports.GattDeviceService = require('./lib/gatt-device-service')
+exports.GattDeviceServicesResult = require('./lib/gatt-device-services-result')
 exports.BluetoothLEAdvertisementWatcher = require('./lib/bluetooth-le-advertisement-watcher')
 exports.BluetoothLEAdvertisementFilter = require('./lib/bluetooth-le-advertisement-filter')
 exports.BluetoothLEAdvertisement = require('./lib/bluetooth-le-advertisement')

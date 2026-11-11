@@ -17,13 +17,6 @@ export interface RadioEventMap extends EventMap {
 }
 
 export class Radio extends EventEmitter<RadioEventMap> {
-  static readonly STATE: {
-    readonly UNKNOWN: number
-    readonly ON: number
-    readonly OFF: number
-    readonly DISABLED: number
-  }
-
   readonly state: number
 
   destroy(): void
@@ -46,6 +39,25 @@ export class BluetoothLEDevice extends EventEmitter<BluetoothLEDeviceEventMap> {
   readonly bluetoothAddress: bigint
   readonly bluetoothAddressType: number
   readonly connectionStatus: number
+
+  getGattServicesAsync(cacheMode?: number): Promise<GattDeviceServicesResult>
+
+  getGattServicesForUuidAsync(uuid: string, cacheMode?: number): Promise<GattDeviceServicesResult>
+
+  destroy(): void
+
+  [Symbol.dispose](): void
+}
+
+export class GattDeviceServicesResult {
+  readonly status: number
+  readonly protocolError: number | null
+  readonly services: readonly GattDeviceService[]
+}
+
+export class GattDeviceService {
+  readonly uuid: string
+  readonly attributeHandle: number
 
   destroy(): void
 
@@ -125,20 +137,6 @@ export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
 
 export class BluetoothLEAdvertisementWatcher extends EventEmitter<BluetoothLEAdvertisementWatcherEventMap> {
   constructor(advertisementFilter?: BluetoothLEAdvertisementFilter)
-
-  static readonly STATUS: {
-    readonly CREATED: number
-    readonly STARTED: number
-    readonly STOPPING: number
-    readonly STOPPED: number
-    readonly ABORTED: number
-  }
-
-  static readonly SCANNING_MODE: {
-    readonly PASSIVE: number
-    readonly ACTIVE: number
-    readonly NONE: number
-  }
 
   readonly status: number
 
