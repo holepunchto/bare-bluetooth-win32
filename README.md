@@ -11,7 +11,7 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
+`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
 
 ## Device
 
@@ -28,6 +28,23 @@ device.destroy()
 - `name` is the advertised name until Windows has connected, then the device's own.
 - A `connectionStatusChanged` listener keeps the process alive until it is removed or the device is destroyed.
 - Destroy a device when done with it; its getters throw afterwards.
+
+## GATT services
+
+```js
+const { constants } = require('bare-bluetooth-win32')
+
+const result = await device.getGattServicesAsync(constants.cacheMode.UNCACHED) // or getGattServicesForUuidAsync(uuid)
+if (result.status === constants.gattCommunicationStatus.SUCCESS) {
+  for (const service of result.services) console.log(service.uuid, service.attributeHandle)
+}
+```
+
+- The result is a `GattDeviceServicesResult` read once when the call completes: `status`, `protocolError` (a number or `null`) and `services` (a frozen array). A status other than `SUCCESS` resolves; only a failed call rejects.
+- Discovery is a GATT operation and may bring the link up. `service.destroy()` closes the WinRT service and releases it; it doesn't control the link.
+- Separate discoveries may return the same WinRT service: destroying one can close it for a result from another discovery. GATT operations on that one then fail with "The object has been closed"; its `uuid` and `attributeHandle` still read.
+
+Measured on Windows 11 with an iPad as the peripheral: the link dropped about 9 s after the last GATT operation even with the device and its services open, and a discovery after `destroy()` returned a fresh working service.
 
 ## Advertisement filter
 

@@ -1,5 +1,5 @@
 const test = require('brittle')
-const { BluetoothAdapter, Radio } = require('..')
+const { BluetoothAdapter, Radio, constants } = require('..')
 
 test('BluetoothAdapter.getDefaultAsync', async (t) => {
   const adapter = await BluetoothAdapter.getDefaultAsync()
@@ -37,5 +37,5 @@ test('BluetoothAdapter.getRadioAsync', async (t) => {
   }
 
   t.ok(radio instanceof Radio)
-  t.ok(Object.values(Radio.STATE).includes(radio.state))
+  t.ok(Object.values(constants.radioState).includes(radio.state))
 })

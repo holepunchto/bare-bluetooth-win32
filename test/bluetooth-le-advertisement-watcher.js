@@ -4,16 +4,16 @@ const { BluetoothLEAdvertisementWatcher, BluetoothLEAdvertisementFilter, constan
 test('BluetoothLEAdvertisementWatcher defaults', (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
-  t.is(watcher.status, BluetoothLEAdvertisementWatcher.STATUS.CREATED)
-  t.is(watcher.scanningMode, BluetoothLEAdvertisementWatcher.SCANNING_MODE.PASSIVE)
+  t.is(watcher.status, constants.advertisementWatcherStatus.CREATED)
+  t.is(watcher.scanningMode, constants.scanningMode.PASSIVE)
 })
 
 test('BluetoothLEAdvertisementWatcher scanningMode getter and setter', (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
-  watcher.scanningMode = BluetoothLEAdvertisementWatcher.SCANNING_MODE.ACTIVE
+  watcher.scanningMode = constants.scanningMode.ACTIVE
 
-  t.is(watcher.scanningMode, BluetoothLEAdvertisementWatcher.SCANNING_MODE.ACTIVE)
+  t.is(watcher.scanningMode, constants.scanningMode.ACTIVE)
 })
 
 async function startWatcher(t, watcher) {
@@ -28,12 +28,12 @@ async function startWatcher(t, watcher) {
     if (!/\(0x[0-9A-F]{8}\)$/.test(err.message)) throw err
 
     t.comment(err.message)
-    t.is(watcher.status, BluetoothLEAdvertisementWatcher.STATUS.CREATED)
+    t.is(watcher.status, constants.advertisementWatcherStatus.CREATED)
 
     return null
   }
 
-  while (watcher.status === BluetoothLEAdvertisementWatcher.STATUS.CREATED) {
+  while (watcher.status === constants.advertisementWatcherStatus.CREATED) {
     await new Promise((resolve) => setTimeout(resolve, 1))
   }
 
@@ -43,7 +43,7 @@ async function startWatcher(t, watcher) {
 test('BluetoothLEAdvertisementWatcher start, stop and stopped', async (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
-  const { STOPPED, ABORTED } = BluetoothLEAdvertisementWatcher.STATUS
+  const { STOPPED, ABORTED } = constants.advertisementWatcherStatus
 
   const started = await startWatcher(t, watcher)
   if (started === null) return
@@ -59,7 +59,7 @@ test('BluetoothLEAdvertisementWatcher start, stop and stopped', async (t) => {
 test('BluetoothLEAdvertisementWatcher start while stopping throws', async (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
-  const { STOPPING } = BluetoothLEAdvertisementWatcher.STATUS
+  const { STOPPING } = constants.advertisementWatcherStatus
 
   const started = await startWatcher(t, watcher)
   if (started === null) return
@@ -75,7 +75,7 @@ test('BluetoothLEAdvertisementWatcher start while stopping throws', async (t) =>
 test('BluetoothLEAdvertisementWatcher start before stopped throws', async (t) => {
   using watcher = new BluetoothLEAdvertisementWatcher()
 
-  const { STARTED, STOPPING } = BluetoothLEAdvertisementWatcher.STATUS
+  const { STARTED, STOPPING } = constants.advertisementWatcherStatus
 
   const started = await startWatcher(t, watcher)
   if (started === null) return
@@ -207,7 +207,7 @@ test('BluetoothLEAdvertisementWatcher destroy', (t) => {
   watcher.destroy()
 
   t.exception(() => watcher.start(), /destroyed/)
-  t.is(watcher.status, BluetoothLEAdvertisementWatcher.STATUS.CREATED)
+  t.is(watcher.status, constants.advertisementWatcherStatus.CREATED)
 
   watcher[Symbol.dispose]()
 })

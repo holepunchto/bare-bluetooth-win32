@@ -11,6 +11,44 @@ export const connectionStatus: {
   readonly CONNECTED: number
 }
 
+/** WinRT's GattCommunicationStatus, the status of a GATT services result */
+export const gattCommunicationStatus: {
+  readonly SUCCESS: number
+  readonly UNREACHABLE: number
+  readonly PROTOCOL_ERROR: number
+  readonly ACCESS_DENIED: number
+}
+
+/** WinRT's BluetoothCacheMode, the cacheMode of the GATT discovery calls */
+export const cacheMode: {
+  readonly CACHED: number
+  readonly UNCACHED: number
+}
+
+/** WinRT's RadioState, the state of Radio */
+export const radioState: {
+  readonly UNKNOWN: number
+  readonly ON: number
+  readonly OFF: number
+  readonly DISABLED: number
+}
+
+/** WinRT's BluetoothLEAdvertisementWatcherStatus, the status of BluetoothLEAdvertisementWatcher */
+export const advertisementWatcherStatus: {
+  readonly CREATED: number
+  readonly STARTED: number
+  readonly STOPPING: number
+  readonly STOPPED: number
+  readonly ABORTED: number
+}
+
+/** WinRT's BluetoothLEScanningMode, the scanningMode of BluetoothLEAdvertisementWatcher */
+export const scanningMode: {
+  readonly PASSIVE: number
+  readonly ACTIVE: number
+  readonly NONE: number
+}
+
 /** WinRT's BluetoothLEAdvertisementType, the advertisementType of 'received' */
 export const advertisementType: {
   readonly CONNECTABLE_UNDIRECTED: number
