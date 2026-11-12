@@ -39,6 +39,7 @@ export class BluetoothLEDevice extends EventEmitter<BluetoothLEDeviceEventMap> {
   readonly bluetoothAddress: bigint
   readonly bluetoothAddressType: number
   readonly connectionStatus: number
+  readonly bluetoothDeviceId: BluetoothDeviceId
 
   getGattServicesAsync(cacheMode?: number): Promise<GattDeviceServicesResult>
 
@@ -58,6 +59,38 @@ export class GattDeviceServicesResult {
 export class GattDeviceService {
   readonly uuid: string
   readonly attributeHandle: number
+
+  destroy(): void
+
+  [Symbol.dispose](): void
+}
+
+export class BluetoothDeviceId {
+  static fromId(id: string): BluetoothDeviceId
+
+  readonly id: string
+  readonly isClassicDevice: boolean
+  readonly isLowEnergyDevice: boolean
+}
+
+export interface GattSessionStatusChanged {
+  status: number
+  error: number
+}
+
+export interface GattSessionEventMap extends EventMap {
+  sessionStatusChanged: [event: GattSessionStatusChanged]
+  maxPduSizeChanged: []
+}
+
+export class GattSession extends EventEmitter<GattSessionEventMap> {
+  static fromDeviceIdAsync(deviceId: BluetoothDeviceId): Promise<GattSession | null>
+
+  readonly deviceId: BluetoothDeviceId
+  readonly canMaintainConnection: boolean
+  maintainConnection: boolean
+  readonly sessionStatus: number
+  readonly maxPduSize: number
 
   destroy(): void
 

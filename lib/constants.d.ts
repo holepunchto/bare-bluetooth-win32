@@ -25,6 +25,26 @@ export const cacheMode: {
   readonly UNCACHED: number
 }
 
+/** WinRT's GattSessionStatus, the sessionStatus of GattSession */
+export const sessionStatus: {
+  readonly CLOSED: number
+  readonly ACTIVE: number
+}
+
+/** WinRT's BluetoothError, the error of 'sessionStatusChanged' and of the watcher's 'stopped' */
+export const bluetoothError: {
+  readonly SUCCESS: number
+  readonly RADIO_NOT_AVAILABLE: number
+  readonly RESOURCE_IN_USE: number
+  readonly DEVICE_NOT_CONNECTED: number
+  readonly OTHER_ERROR: number
+  readonly DISABLED_BY_POLICY: number
+  readonly NOT_SUPPORTED: number
+  readonly DISABLED_BY_USER: number
+  readonly CONSENT_REQUIRED: number
+  readonly TRANSPORT_NOT_SUPPORTED: number
+}
+
 /** WinRT's RadioState, the state of Radio */
 export const radioState: {
   readonly UNKNOWN: number

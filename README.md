@@ -11,7 +11,7 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
+`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `BluetoothDeviceId`, `GattSession`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
 
 ## Device
 
@@ -45,6 +45,26 @@ if (result.status === constants.gattCommunicationStatus.SUCCESS) {
 - Separate discoveries may return the same WinRT service: destroying one can close it for a result from another discovery. GATT operations on that one then fail with "The object has been closed"; its `uuid` and `attributeHandle` still read.
 
 Measured on Windows 11 with an iPad as the peripheral: the link dropped about 9 s after the last GATT operation even with the device and its services open, and a discovery after `destroy()` returned a fresh working service.
+
+## GATT session
+
+```js
+const { BluetoothDeviceId, GattSession, constants } = require('bare-bluetooth-win32')
+
+const session = await GattSession.fromDeviceIdAsync(device.bluetoothDeviceId) // or BluetoothDeviceId.fromId(id)
+session.on('sessionStatusChanged', ({ status, error }) => {
+  console.log(status === constants.sessionStatus.ACTIVE, error) // error: constants.bluetoothError
+})
+session.on('maxPduSizeChanged', () => console.log(session.maxPduSize))
+session.maintainConnection = true
+```
+
+- `fromDeviceIdAsync` resolves `null` when Windows has no session for the id. After `destroy()` the session's getters and setter throw.
+- `device.bluetoothDeviceId` returns the same `BluetoothDeviceId` on every read, and so does `session.deviceId` (each its own object). An id stays valid after its device or session is destroyed; it has no `destroy()`.
+- `maintainConnection` sets WinRT's property of that name: it asks Windows to keep the session's link, it doesn't connect. Session status and `maxPduSize` follow the link: a GATT operation (such as a discovery) brings it up.
+- Each event keeps the process alive while it has listeners; remove them or `destroy()` the session when done.
+
+Measured on Windows 11 with an iPad and a Windows 11 PC as peripherals: `maintainConnection = true` didn't bring the link up, and the link still dropped while it was set (after about 9 s idle with the iPad, about 20 s with the PC).
 
 ## Advertisement filter
 
