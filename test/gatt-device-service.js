@@ -1,4 +1,4 @@
-const test = require('brittle')
+const { test, hook } = require('brittle')
 const env = require('bare-env')
 const { BluetoothLEDevice, GattDeviceService, GattDeviceServicesResult, constants } = require('..')
 
@@ -14,37 +14,41 @@ test('GattDeviceService and GattDeviceServicesResult cannot be constructed direc
   t.exception.all(() => new GattDeviceServicesResult(), /cannot be constructed directly/)
 })
 
-test('GATT services of a peripheral', { skip: address === null }, async (t) => {
-  const device = await BluetoothLEDevice.fromBluetoothAddressAsync(address)
+let device = null
+
+hook('setup', { skip: address === null }, async (t) => {
+  device = await BluetoothLEDevice.fromBluetoothAddressAsync(address)
 
   t.ok(device instanceof BluetoothLEDevice, 'Windows knows the peripheral')
 
-  t.teardown(() => device.destroy())
+  if (device === null) throw new Error('Windows does not know the peripheral address')
+})
 
+test('discovery rejects invalid arguments', { skip: address === null }, async (t) => {
   await t.exception.all(device.getGattServicesAsync(null), TypeError)
   await t.exception.all(device.getGattServicesAsync(7), RangeError)
   await t.exception.all(device.getGattServicesForUuidAsync('180a'), TypeError)
   await t.exception.all(device.getGattServicesForUuidAsync(ABSENT, null), TypeError)
   await t.exception.all(device.getGattServicesForUuidAsync(ABSENT, 7), RangeError)
+})
 
+test('the first discovery connects the device', { skip: address === null }, async (t) => {
   const { CONNECTED } = constants.connectionStatus
   const startedConnected = device.connectionStatus === CONNECTED
 
+  let resolveConnected
+
   const connected = new Promise((resolve) => {
-    device.on('connectionStatusChanged', () => {
-      if (device.connectionStatus === CONNECTED) resolve(true)
-    })
+    resolveConnected = resolve
   })
 
-  const result = await device.getGattServicesAsync(constants.cacheMode.UNCACHED)
+  const onconnectionstatuschanged = () => {
+    if (device.connectionStatus === CONNECTED) resolveConnected(true)
+  }
 
-  t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
-  t.is(result.protocolError, null)
-  t.ok(result instanceof GattDeviceServicesResult)
-  t.ok(Object.isFrozen(result.services) && result.services === result.services)
-  t.ok(result.services.length > 0)
-  t.ok(result.services.every((s) => s instanceof GattDeviceService))
-  t.ok(result.services.every((s) => UUID.test(s.uuid) && s.attributeHandle > 0))
+  device.on('connectionStatusChanged', onconnectionstatuschanged)
+
+  await device.getGattServicesAsync(constants.cacheMode.UNCACHED)
 
   if (!startedConnected) {
     let timer
@@ -59,35 +63,77 @@ test('GATT services of a peripheral', { skip: address === null }, async (t) => {
 
   t.is(device.connectionStatus, CONNECTED)
 
-  const [service] = result.services
-  const uuid = service.uuid
+  device.off('connectionStatusChanged', onconnectionstatuschanged)
+})
 
-  const hit = await device.getGattServicesForUuidAsync(uuid)
+test('getGattServicesAsync returns the services', { skip: address === null }, async (t) => {
+  const result = await device.getGattServicesAsync()
 
-  t.is(hit.status, constants.gattCommunicationStatus.SUCCESS)
-  t.ok(hit.services.some((s) => s.uuid === uuid))
+  t.ok(result instanceof GattDeviceServicesResult)
+  t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+  t.is(result.protocolError, null)
+  t.ok(Object.isFrozen(result.services) && result.services === result.services)
+  t.ok(result.services.length > 0)
+  t.ok(result.services.every((s) => s instanceof GattDeviceService))
+  t.ok(result.services.every((s) => UUID.test(s.uuid) && s.attributeHandle > 0))
+})
 
-  const miss = await device.getGattServicesForUuidAsync(ABSENT, constants.cacheMode.UNCACHED)
+test(
+  'getGattServicesForUuidAsync finds a present service',
+  { skip: address === null },
+  async (t) => {
+    const { services } = await device.getGattServicesAsync()
+    const uuid = services[0].uuid
 
-  t.is(miss.status, constants.gattCommunicationStatus.SUCCESS)
-  t.is(miss.services.length, 0)
+    const result = await device.getGattServicesForUuidAsync(uuid)
 
-  service.destroy()
-  service.destroy()
+    t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+    t.ok(result.services.some((s) => s.uuid === uuid))
+  }
+)
 
-  t.exception(() => service.uuid, /GattDeviceService is destroyed/)
-  t.exception(() => service.attributeHandle, /GattDeviceService is destroyed/)
+test(
+  'getGattServicesForUuidAsync finds no absent service',
+  { skip: address === null },
+  async (t) => {
+    const result = await device.getGattServicesForUuidAsync(ABSENT, constants.cacheMode.UNCACHED)
 
-  const fresh = await device.getGattServicesForUuidAsync(uuid, constants.cacheMode.CACHED)
+    t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+    t.is(result.services.length, 0)
+  }
+)
 
-  t.is(fresh.services[0].uuid, uuid, 'a new discovery returns a working service')
+test(
+  'a destroyed service throws, and the next discovery returns a fresh one',
+  { skip: address === null },
+  async (t) => {
+    const { services } = await device.getGattServicesAsync()
+    const [service] = services
+    const uuid = service.uuid
 
-  fresh.services[0][Symbol.dispose]()
+    service.destroy()
+    service.destroy()
 
-  t.exception(() => fresh.services[0].uuid, /GattDeviceService is destroyed/)
+    t.exception(() => service.uuid, /GattDeviceService is destroyed/)
+    t.exception(() => service.attributeHandle, /GattDeviceService is destroyed/)
 
+    const fresh = await device.getGattServicesForUuidAsync(uuid, constants.cacheMode.CACHED)
+
+    t.is(fresh.services[0].uuid, uuid, 'a new discovery returns a working service')
+
+    fresh.services[0][Symbol.dispose]()
+
+    t.exception(() => fresh.services[0].uuid, /GattDeviceService is destroyed/)
+  }
+)
+
+test('discovery on a destroyed device rejects', { skip: address === null }, async (t) => {
   device.destroy()
 
   await t.exception(device.getGattServicesAsync(), /BluetoothLEDevice is destroyed/)
   await t.exception(device.getGattServicesForUuidAsync(ABSENT), /BluetoothLEDevice is destroyed/)
+})
+
+hook('teardown', { skip: address === null }, () => {
+  if (device) device.destroy()
 })
