@@ -1128,10 +1128,8 @@ bare_bluetooth_win32_session__on_events_teardown(js_deferred_teardown_t *, bare_
 }
 
 static void
-bare_bluetooth_win32_session__open_events(js_env_t *env, bare_bluetooth_win32_session_t *session, js_object_t ctx) {
+bare_bluetooth_win32_session__create_ctx(js_env_t *env, bare_bluetooth_win32_session_t *session, js_object_t ctx) {
   int err;
-
-  if (session->events > 0) return;
 
   err = js_create_reference(env, static_cast<js_value_t *>(ctx), 0, &session->ctx);
   assert(err == 0);
@@ -1147,7 +1145,7 @@ bare_bluetooth_win32_session_subscribe_session_status_changed(js_env_t *env, js_
   if (bare_bluetooth_win32_session__throw_if_closed(env, session)) return;
 
   if (session->tsfn_session_status_changed == nullptr) {
-    bare_bluetooth_win32_session__open_events(env, session, ctx);
+    if (session->events == 0) bare_bluetooth_win32_session__create_ctx(env, session, ctx);
 
     err = js_create_threadsafe_function<
       bare_bluetooth_win32_session__on_session_status_changed,
@@ -1203,7 +1201,7 @@ bare_bluetooth_win32_session_subscribe_max_pdu_size_changed(js_env_t *env, js_re
   if (bare_bluetooth_win32_session__throw_if_closed(env, session)) return;
 
   if (session->tsfn_max_pdu_size_changed == nullptr) {
-    bare_bluetooth_win32_session__open_events(env, session, ctx);
+    if (session->events == 0) bare_bluetooth_win32_session__create_ctx(env, session, ctx);
 
     err = js_create_threadsafe_function<
       bare_bluetooth_win32_session__on_max_pdu_size_changed,
