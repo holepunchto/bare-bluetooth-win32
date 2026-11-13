@@ -16,8 +16,11 @@ function within(promise, ms) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
-test('BluetoothDeviceId and GattSession cannot be constructed directly', (t) => {
+test('BluetoothDeviceId cannot be constructed directly', (t) => {
   t.exception.all(() => new BluetoothDeviceId(), /cannot be constructed directly/)
+})
+
+test('GattSession cannot be constructed directly', (t) => {
   t.exception.all(() => new GattSession({}), /cannot be constructed directly/)
 })
 
@@ -63,6 +66,7 @@ test(
   { skip: address === null },
   async (t) => {
     const session = await GattSession.fromDeviceIdAsync(device.bluetoothDeviceId)
+    t.teardown(() => session.destroy())
 
     t.ok(session instanceof GattSession)
     t.is(session.deviceId, session.deviceId, 'the same id on every read')
@@ -71,13 +75,12 @@ test(
     t.is(session.maintainConnection, false)
     t.ok(Object.values(constants.sessionStatus).includes(session.sessionStatus))
     t.ok(session.maxPduSize >= 23, 'at least the BLE minimum of 23')
-
-    session.destroy()
   }
 )
 
 test('session.maintainConnection getter and setter', { skip: address === null }, async (t) => {
   const session = await GattSession.fromDeviceIdAsync(BluetoothDeviceId.fromId(device.deviceId))
+  t.teardown(() => session.destroy())
 
   session.maintainConnection = true
   t.is(session.maintainConnection, true)
@@ -89,14 +92,15 @@ test('session.maintainConnection getter and setter', { skip: address === null },
 
   session.maintainConnection = false
   t.is(session.maintainConnection, false)
-
-  session.destroy()
 })
 
 test('a discovery brings the session up', { skip: address === null }, async (t) => {
+  t.plan(4)
+
   const { ACTIVE } = constants.sessionStatus
 
   const session = await GattSession.fromDeviceIdAsync(device.bluetoothDeviceId)
+  t.teardown(() => session.destroy())
 
   const startedActive = session.sessionStatus === ACTIVE
   const startedPduSize = session.maxPduSize
@@ -117,21 +121,21 @@ test('a discovery brings the session up', { skip: address === null }, async (t) 
 
   for (const service of services) service.destroy()
 
-  if (!startedActive) {
-    t.alike(
-      await within(active, 5000),
-      { status: ACTIVE, error: constants.bluetoothError.SUCCESS },
-      "'sessionStatusChanged' to active"
-    )
-  }
+  t.alike(
+    startedActive ? null : await within(active, 5000),
+    startedActive ? null : { status: ACTIVE, error: constants.bluetoothError.SUCCESS },
+    "'sessionStatusChanged' to active if the session came up"
+  )
 
   t.is(session.sessionStatus, ACTIVE)
 
-  if (session.maxPduSize !== startedPduSize) {
-    t.alike(await within(pduSizeChanged, 5000), [], "'maxPduSizeChanged' with no arguments")
-  }
+  const pduSizeIsNew = session.maxPduSize !== startedPduSize
 
-  session.destroy()
+  t.alike(
+    pduSizeIsNew ? await within(pduSizeChanged, 5000) : null,
+    pduSizeIsNew ? [] : null,
+    "'maxPduSizeChanged' with no arguments if the size changed"
+  )
 })
 
 test('a destroyed session throws, its id does not', { skip: address === null }, async (t) => {
