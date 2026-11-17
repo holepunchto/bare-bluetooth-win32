@@ -51,6 +51,18 @@ bare_bluetooth_win32__uuid_to_string(winrt::guid const &uuid) {
   return string;
 }
 
+static js_handle_t
+bare_bluetooth_win32__protocol_error(js_env_t *env, IReference<uint8_t> const &protocol_error) {
+  int err;
+
+  js_value_t *value;
+  if (protocol_error) err = js_create_int32(env, protocol_error.Value(), &value);
+  else err = js_get_null(env, &value);
+  assert(err == 0);
+
+  return js_handle_t(value);
+}
+
 static Buffer
 bare_bluetooth_win32__buffer(std::span<uint8_t> bytes) {
   if (bytes.size() > UINT32_MAX) throw std::length_error("Byte array larger than 4 GiB");
@@ -726,19 +738,12 @@ bare_bluetooth_win32_services_result__to_js(js_env_t *env, GattDeviceServicesRes
     services.push_back(wrapper);
   }
 
-  auto protocol_error = handle.ProtocolError();
-
-  js_value_t *protocol_error_value;
-  if (protocol_error) err = js_create_int32(env, protocol_error.Value(), &protocol_error_value);
-  else err = js_get_null(env, &protocol_error_value);
-  assert(err == 0);
-
   js_object_t result;
   err = js_create_object(
     env,
     result,
     js_property_t("status", int32_t(handle.Status())),
-    js_property_t("protocolError", js_handle_t(protocol_error_value)),
+    js_property_t("protocolError", bare_bluetooth_win32__protocol_error(env, handle.ProtocolError())),
     js_property_t("services", std::move(services))
   );
   assert(err == 0);
@@ -1286,19 +1291,12 @@ bare_bluetooth_win32_characteristics_result__to_js(js_env_t *env, GattCharacteri
     characteristics.push_back(wrapper);
   }
 
-  auto protocol_error = handle.ProtocolError();
-
-  js_value_t *protocol_error_value;
-  if (protocol_error) err = js_create_int32(env, protocol_error.Value(), &protocol_error_value);
-  else err = js_get_null(env, &protocol_error_value);
-  assert(err == 0);
-
   js_object_t result;
   err = js_create_object(
     env,
     result,
     js_property_t("status", int32_t(handle.Status())),
-    js_property_t("protocolError", js_handle_t(protocol_error_value)),
+    js_property_t("protocolError", bare_bluetooth_win32__protocol_error(env, handle.ProtocolError())),
     js_property_t("characteristics", std::move(characteristics))
   );
   assert(err == 0);
@@ -1393,6 +1391,72 @@ bare_bluetooth_win32__bytes(js_env_t *env, IBuffer const &buffer) {
   if (length > 0) std::memcpy(view, buffer.data(), length);
 
   return data;
+}
+
+static js_object_t
+bare_bluetooth_win32_read_result__to_js(js_env_t *env, GattReadResult const &handle) {
+  js_object_t result;
+  int err = js_create_object(
+    env,
+    result,
+    js_property_t("status", int32_t(handle.Status())),
+    js_property_t("value", bare_bluetooth_win32__bytes(env, handle.Value())),
+    js_property_t("protocolError", bare_bluetooth_win32__protocol_error(env, handle.ProtocolError()))
+  );
+  assert(err == 0);
+
+  return result;
+}
+
+static js_object_t
+bare_bluetooth_win32_write_result__to_js(js_env_t *env, GattWriteResult const &handle) {
+  js_object_t result;
+  int err = js_create_object(
+    env,
+    result,
+    js_property_t("status", int32_t(handle.Status())),
+    js_property_t("protocolError", bare_bluetooth_win32__protocol_error(env, handle.ProtocolError()))
+  );
+  assert(err == 0);
+
+  return result;
+}
+
+static void
+bare_bluetooth_win32_characteristic_read_value(
+  js_env_t *env,
+  js_receiver_t,
+  bare_bluetooth_win32_characteristic_t *characteristic,
+  std::optional<int32_t> cache_mode,
+  js_function_t<void, js_object_t, js_object_t> callback
+) {
+  auto handle = characteristic->handle;
+
+  bare_bluetooth_win32__async<GattReadResult, bare_bluetooth_win32_read_result__to_js>(env, callback, [handle, cache_mode] {
+    if (cache_mode) return handle.ReadValueAsync(BluetoothCacheMode(*cache_mode));
+
+    return handle.ReadValueAsync();
+  });
+}
+
+static void
+bare_bluetooth_win32_characteristic_write_value_with_result(
+  js_env_t *env,
+  js_receiver_t,
+  bare_bluetooth_win32_characteristic_t *characteristic,
+  std::span<uint8_t> value,
+  std::optional<int32_t> write_option,
+  js_function_t<void, js_object_t, js_object_t> callback
+) {
+  auto handle = characteristic->handle;
+
+  bare_bluetooth_win32__async<GattWriteResult, bare_bluetooth_win32_write_result__to_js>(env, callback, [handle, value, write_option] {
+    auto buffer = bare_bluetooth_win32__buffer(value);
+
+    if (write_option) return handle.WriteValueWithResultAsync(buffer, GattWriteOption(*write_option));
+
+    return handle.WriteValueWithResultAsync(buffer);
+  });
 }
 
 static js_object_t
@@ -2223,6 +2287,8 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("getCharacteristicUuid", bare_bluetooth_win32_characteristic_get_uuid)
   V("getCharacteristicAttributeHandle", bare_bluetooth_win32_characteristic_get_attribute_handle)
   V("getCharacteristicCharacteristicProperties", bare_bluetooth_win32_characteristic_get_characteristic_properties)
+  V("readCharacteristicValue", bare_bluetooth_win32_characteristic_read_value)
+  V("writeCharacteristicValueWithResult", bare_bluetooth_win32_characteristic_write_value_with_result)
   V("watcherInit", bare_bluetooth_win32_watcher_init)
   V("watcherStart", bare_bluetooth_win32_watcher_start)
   V("watcherStop", bare_bluetooth_win32_watcher_stop)
@@ -2291,6 +2357,8 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("CHARACTERISTIC_PROPERTIES_EXTENDED_PROPERTIES", GattCharacteristicProperties::ExtendedProperties)
   V("CHARACTERISTIC_PROPERTIES_RELIABLE_WRITES", GattCharacteristicProperties::ReliableWrites)
   V("CHARACTERISTIC_PROPERTIES_WRITABLE_AUXILIARIES", GattCharacteristicProperties::WritableAuxiliaries)
+  V("WRITE_OPTION_WRITE_WITH_RESPONSE", GattWriteOption::WriteWithResponse)
+  V("WRITE_OPTION_WRITE_WITHOUT_RESPONSE", GattWriteOption::WriteWithoutResponse)
   V("WATCHER_STATUS_CREATED", BluetoothLEAdvertisementWatcherStatus::Created)
   V("WATCHER_STATUS_STARTED", BluetoothLEAdvertisementWatcherStatus::Started)
   V("WATCHER_STATUS_STOPPING", BluetoothLEAdvertisementWatcherStatus::Stopping)
@@ -2337,6 +2405,23 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
     V("ADVERTISEMENT_DATA_TYPE_APPEARANCE", BluetoothLEAdvertisementDataTypes::Appearance())
     V("ADVERTISEMENT_DATA_TYPE_ADVERTISING_INTERVAL", BluetoothLEAdvertisementDataTypes::AdvertisingInterval())
     V("ADVERTISEMENT_DATA_TYPE_MANUFACTURER_SPECIFIC_DATA", BluetoothLEAdvertisementDataTypes::ManufacturerSpecificData())
+    V("GATT_PROTOCOL_ERROR_INVALID_HANDLE", GattProtocolError::InvalidHandle())
+    V("GATT_PROTOCOL_ERROR_READ_NOT_PERMITTED", GattProtocolError::ReadNotPermitted())
+    V("GATT_PROTOCOL_ERROR_WRITE_NOT_PERMITTED", GattProtocolError::WriteNotPermitted())
+    V("GATT_PROTOCOL_ERROR_INVALID_PDU", GattProtocolError::InvalidPdu())
+    V("GATT_PROTOCOL_ERROR_INSUFFICIENT_AUTHENTICATION", GattProtocolError::InsufficientAuthentication())
+    V("GATT_PROTOCOL_ERROR_REQUEST_NOT_SUPPORTED", GattProtocolError::RequestNotSupported())
+    V("GATT_PROTOCOL_ERROR_INVALID_OFFSET", GattProtocolError::InvalidOffset())
+    V("GATT_PROTOCOL_ERROR_INSUFFICIENT_AUTHORIZATION", GattProtocolError::InsufficientAuthorization())
+    V("GATT_PROTOCOL_ERROR_PREPARE_QUEUE_FULL", GattProtocolError::PrepareQueueFull())
+    V("GATT_PROTOCOL_ERROR_ATTRIBUTE_NOT_FOUND", GattProtocolError::AttributeNotFound())
+    V("GATT_PROTOCOL_ERROR_ATTRIBUTE_NOT_LONG", GattProtocolError::AttributeNotLong())
+    V("GATT_PROTOCOL_ERROR_INSUFFICIENT_ENCRYPTION_KEY_SIZE", GattProtocolError::InsufficientEncryptionKeySize())
+    V("GATT_PROTOCOL_ERROR_INVALID_ATTRIBUTE_VALUE_LENGTH", GattProtocolError::InvalidAttributeValueLength())
+    V("GATT_PROTOCOL_ERROR_UNLIKELY_ERROR", GattProtocolError::UnlikelyError())
+    V("GATT_PROTOCOL_ERROR_INSUFFICIENT_ENCRYPTION", GattProtocolError::InsufficientEncryption())
+    V("GATT_PROTOCOL_ERROR_UNSUPPORTED_GROUP_TYPE", GattProtocolError::UnsupportedGroupType())
+    V("GATT_PROTOCOL_ERROR_INSUFFICIENT_RESOURCES", GattProtocolError::InsufficientResources())
   } catch (winrt::hresult_error const &error) {
     err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
     assert(err == 0);

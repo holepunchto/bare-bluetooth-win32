@@ -19,7 +19,7 @@ export const gattCommunicationStatus: {
   readonly ACCESS_DENIED: number
 }
 
-/** WinRT's BluetoothCacheMode, the cacheMode of the GATT discovery calls */
+/** WinRT's BluetoothCacheMode, the cacheMode of the GATT discovery and read calls */
 export const cacheMode: {
   readonly CACHED: number
   readonly UNCACHED: number
@@ -38,6 +38,33 @@ export const characteristicProperties: {
   readonly EXTENDED_PROPERTIES: number
   readonly RELIABLE_WRITES: number
   readonly WRITABLE_AUXILIARIES: number
+}
+
+/** WinRT's GattWriteOption, the writeOption of GattCharacteristic.writeValueWithResultAsync */
+export const writeOption: {
+  readonly WRITE_WITH_RESPONSE: number
+  readonly WRITE_WITHOUT_RESPONSE: number
+}
+
+/** WinRT's GattProtocolError (the ATT error codes), the protocolError of a GATT result */
+export const gattProtocolError: {
+  readonly INVALID_HANDLE: number
+  readonly READ_NOT_PERMITTED: number
+  readonly WRITE_NOT_PERMITTED: number
+  readonly INVALID_PDU: number
+  readonly INSUFFICIENT_AUTHENTICATION: number
+  readonly REQUEST_NOT_SUPPORTED: number
+  readonly INVALID_OFFSET: number
+  readonly INSUFFICIENT_AUTHORIZATION: number
+  readonly PREPARE_QUEUE_FULL: number
+  readonly ATTRIBUTE_NOT_FOUND: number
+  readonly ATTRIBUTE_NOT_LONG: number
+  readonly INSUFFICIENT_ENCRYPTION_KEY_SIZE: number
+  readonly INVALID_ATTRIBUTE_VALUE_LENGTH: number
+  readonly UNLIKELY_ERROR: number
+  readonly INSUFFICIENT_ENCRYPTION: number
+  readonly UNSUPPORTED_GROUP_TYPE: number
+  readonly INSUFFICIENT_RESOURCES: number
 }
 
 /** WinRT's GattSessionStatus, the sessionStatus of GattSession */

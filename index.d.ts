@@ -82,6 +82,21 @@ export class GattCharacteristic {
   readonly uuid: string
   readonly attributeHandle: number
   readonly characteristicProperties: number
+
+  readValueAsync(cacheMode?: number): Promise<GattReadResult>
+
+  writeValueWithResultAsync(value: Uint8Array, writeOption?: number): Promise<GattWriteResult>
+}
+
+export class GattReadResult {
+  readonly status: number
+  readonly value: Uint8Array
+  readonly protocolError: number | null
+}
+
+export class GattWriteResult {
+  readonly status: number
+  readonly protocolError: number | null
 }
 
 export class BluetoothDeviceId {

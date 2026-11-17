@@ -11,7 +11,7 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `GattCharacteristic`, `GattCharacteristicsResult`, `BluetoothDeviceId`, `GattSession`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
+`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `GattCharacteristic`, `GattCharacteristicsResult`, `GattReadResult`, `GattWriteResult`, `BluetoothDeviceId`, `GattSession`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
 
 ## Device
 
@@ -60,6 +60,23 @@ for (const characteristic of result.characteristics) {
 - The result is a `GattCharacteristicsResult`, read once as the services result: `status`, `protocolError` and `characteristics` (a frozen array).
 - `characteristicProperties` is WinRT's flags: test them against `constants.characteristicProperties`.
 - WinRT's characteristic isn't closable: there's no `destroy()`. After its service is destroyed its getters still read.
+
+```js
+const read = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+if (read.status === constants.gattCommunicationStatus.SUCCESS) console.log(read.value)
+
+const write = await characteristic.writeValueWithResultAsync(
+  new Uint8Array([1, 2, 3]),
+  constants.writeOption.WRITE_WITHOUT_RESPONSE
+)
+if (write.protocolError === constants.gattProtocolError.WRITE_NOT_PERMITTED)
+  console.log('not writable')
+```
+
+- `readValueAsync(cacheMode)` resolves to a `GattReadResult`: `status`, `value` (a `Uint8Array`, empty when nothing was read) and `protocolError`. `UNCACHED` reads from the peripheral; `CACHED`, or no cache mode, may answer with the last value Windows has for it, read or notified.
+- `writeValueWithResultAsync(value, writeOption)` takes a `Uint8Array` and resolves to a `GattWriteResult`: `status` and `protocolError`. Without a write option the write went with response, measured on a characteristic that allows both. A write without response isn't acknowledged by the peripheral: `SUCCESS` means Windows sent it (measured: `SUCCESS` with a null `protocolError` where the peripheral refuses writes), and a read right after it may reach the peripheral first.
+- A peripheral's refusal is a result, not a rejection: `status` is `PROTOCOL_ERROR` and `protocolError` the ATT error code, which `constants.gattProtocolError` names.
+- After its service is destroyed, reads and writes reject with "The object has been closed".
 
 ## GATT session
 
@@ -134,7 +151,7 @@ bare-make install
 npm test
 ```
 
-The device tests that need a connectable peripheral run when `BARE_BLUETOOTH_TEST_ADDRESS` holds its address in hex, and are skipped otherwise.
+The device tests that need a connectable peripheral run when `BARE_BLUETOOTH_TEST_ADDRESS` holds its address in hex, and are skipped otherwise. The characteristic tests expect the peripheral to run the test GATT server (service `a3f5c2d0-4b7e-4c1a-9e2f-6d8b1c0e7f42`).
 
 ## License
 
