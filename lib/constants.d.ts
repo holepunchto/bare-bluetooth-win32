@@ -11,7 +11,7 @@ export const connectionStatus: {
   readonly CONNECTED: number
 }
 
-/** WinRT's GattCommunicationStatus, the status of a GATT services result */
+/** WinRT's GattCommunicationStatus, the status of a GATT result */
 export const gattCommunicationStatus: {
   readonly SUCCESS: number
   readonly UNREACHABLE: number
@@ -23,6 +23,21 @@ export const gattCommunicationStatus: {
 export const cacheMode: {
   readonly CACHED: number
   readonly UNCACHED: number
+}
+
+/** WinRT's GattCharacteristicProperties (flags), the characteristicProperties of GattCharacteristic */
+export const characteristicProperties: {
+  readonly NONE: number
+  readonly BROADCAST: number
+  readonly READ: number
+  readonly WRITE_WITHOUT_RESPONSE: number
+  readonly WRITE: number
+  readonly NOTIFY: number
+  readonly INDICATE: number
+  readonly AUTHENTICATED_SIGNED_WRITES: number
+  readonly EXTENDED_PROPERTIES: number
+  readonly RELIABLE_WRITES: number
+  readonly WRITABLE_AUXILIARIES: number
 }
 
 /** WinRT's GattSessionStatus, the sessionStatus of GattSession */

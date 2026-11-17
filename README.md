@@ -11,7 +11,7 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `BluetoothDeviceId`, `GattSession`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
+`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `GattCharacteristic`, `GattCharacteristicsResult`, `BluetoothDeviceId`, `GattSession`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
 
 ## Device
 
@@ -45,6 +45,21 @@ if (result.status === constants.gattCommunicationStatus.SUCCESS) {
 - Separate discoveries may return the same WinRT service: destroying one can close it for a result from another discovery. GATT operations on that one then fail with "The object has been closed"; its `uuid` and `attributeHandle` still read.
 
 Measured on Windows 11 with an iPad as the peripheral: the link dropped about 9 s after the last GATT operation even with the device and its services open, and a discovery after `destroy()` returned a fresh working service.
+
+## GATT characteristics
+
+```js
+const result = await service.getCharacteristicsAsync(constants.cacheMode.UNCACHED) // or getCharacteristicsForUuidAsync(uuid)
+for (const characteristic of result.characteristics) {
+  const canRead =
+    (characteristic.characteristicProperties & constants.characteristicProperties.READ) !== 0
+  console.log(characteristic.uuid, characteristic.attributeHandle, canRead)
+}
+```
+
+- The result is a `GattCharacteristicsResult`, read once as the services result: `status`, `protocolError` and `characteristics` (a frozen array).
+- `characteristicProperties` is WinRT's flags: test them against `constants.characteristicProperties`.
+- WinRT's characteristic isn't closable: there's no `destroy()`. After its service is destroyed its getters still read.
 
 ## GATT session
 

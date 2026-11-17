@@ -60,9 +60,28 @@ export class GattDeviceService {
   readonly uuid: string
   readonly attributeHandle: number
 
+  getCharacteristicsAsync(cacheMode?: number): Promise<GattCharacteristicsResult>
+
+  getCharacteristicsForUuidAsync(
+    uuid: string,
+    cacheMode?: number
+  ): Promise<GattCharacteristicsResult>
+
   destroy(): void
 
   [Symbol.dispose](): void
+}
+
+export class GattCharacteristicsResult {
+  readonly status: number
+  readonly protocolError: number | null
+  readonly characteristics: readonly GattCharacteristic[]
+}
+
+export class GattCharacteristic {
+  readonly uuid: string
+  readonly attributeHandle: number
+  readonly characteristicProperties: number
 }
 
 export class BluetoothDeviceId {

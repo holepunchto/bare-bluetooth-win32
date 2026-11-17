@@ -1263,6 +1263,122 @@ bare_bluetooth_win32_session_destroy(js_env_t *, js_receiver_t, bare_bluetooth_w
   bare_bluetooth_win32_session__close(session);
 }
 
+struct bare_bluetooth_win32_characteristic_t {
+  GattCharacteristic handle;
+};
+
+static void
+bare_bluetooth_win32_characteristic__on_wrapper_finalize(js_env_t *, bare_bluetooth_win32_characteristic_t *characteristic) {
+  delete characteristic;
+}
+
+static js_object_t
+bare_bluetooth_win32_characteristics_result__to_js(js_env_t *env, GattCharacteristicsResult const &handle) {
+  int err;
+
+  std::vector<js_external_t<bare_bluetooth_win32_characteristic_t>> characteristics;
+
+  for (auto const &characteristic : handle.Characteristics()) {
+    js_external_t<bare_bluetooth_win32_characteristic_t> wrapper;
+    err = js_create_external<bare_bluetooth_win32_characteristic__on_wrapper_finalize>(env, new bare_bluetooth_win32_characteristic_t{characteristic}, wrapper);
+    assert(err == 0);
+
+    characteristics.push_back(wrapper);
+  }
+
+  auto protocol_error = handle.ProtocolError();
+
+  js_value_t *protocol_error_value;
+  if (protocol_error) err = js_create_int32(env, protocol_error.Value(), &protocol_error_value);
+  else err = js_get_null(env, &protocol_error_value);
+  assert(err == 0);
+
+  js_object_t result;
+  err = js_create_object(
+    env,
+    result,
+    js_property_t("status", int32_t(handle.Status())),
+    js_property_t("protocolError", js_handle_t(protocol_error_value)),
+    js_property_t("characteristics", std::move(characteristics))
+  );
+  assert(err == 0);
+
+  return result;
+}
+
+static void
+bare_bluetooth_win32_service_get_characteristics(
+  js_env_t *env,
+  js_receiver_t,
+  bare_bluetooth_win32_service_t *service,
+  std::optional<int32_t> cache_mode,
+  js_function_t<void, js_object_t, js_object_t> callback
+) {
+  if (bare_bluetooth_win32_service__throw_if_closed(env, service)) return;
+
+  auto handle = service->handle;
+
+  bare_bluetooth_win32__async<GattCharacteristicsResult, bare_bluetooth_win32_characteristics_result__to_js>(env, callback, [handle, cache_mode] {
+    if (cache_mode) return handle.GetCharacteristicsAsync(BluetoothCacheMode(*cache_mode));
+
+    return handle.GetCharacteristicsAsync();
+  });
+}
+
+static void
+bare_bluetooth_win32_service_get_characteristics_for_uuid(
+  js_env_t *env,
+  js_receiver_t,
+  bare_bluetooth_win32_service_t *service,
+  std::string uuid,
+  std::optional<int32_t> cache_mode,
+  js_function_t<void, js_object_t, js_object_t> callback
+) {
+  if (bare_bluetooth_win32_service__throw_if_closed(env, service)) return;
+
+  auto handle = service->handle;
+  auto characteristic_uuid = winrt::guid(uuid);
+
+  bare_bluetooth_win32__async<GattCharacteristicsResult, bare_bluetooth_win32_characteristics_result__to_js>(env, callback, [handle, characteristic_uuid, cache_mode] {
+    if (cache_mode) return handle.GetCharacteristicsForUuidAsync(characteristic_uuid, BluetoothCacheMode(*cache_mode));
+
+    return handle.GetCharacteristicsForUuidAsync(characteristic_uuid);
+  });
+}
+
+static std::string
+bare_bluetooth_win32_characteristic_get_uuid(js_env_t *env, js_receiver_t, bare_bluetooth_win32_characteristic_t *characteristic) {
+  try {
+    return bare_bluetooth_win32__uuid_to_string(characteristic->handle.Uuid());
+  } catch (winrt::hresult_error const &error) {
+    bare_bluetooth_win32__throw(env, error);
+  }
+}
+
+static uint32_t
+bare_bluetooth_win32_characteristic_get_attribute_handle(js_env_t *env, js_receiver_t, bare_bluetooth_win32_characteristic_t *characteristic) {
+  try {
+    return characteristic->handle.AttributeHandle();
+  } catch (winrt::hresult_error const &error) {
+    int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+    assert(err == 0);
+
+    return 0;
+  }
+}
+
+static uint32_t
+bare_bluetooth_win32_characteristic_get_characteristic_properties(js_env_t *env, js_receiver_t, bare_bluetooth_win32_characteristic_t *characteristic) {
+  try {
+    return uint32_t(characteristic->handle.CharacteristicProperties());
+  } catch (winrt::hresult_error const &error) {
+    int err = js_throw_error(env, nullptr, bare_bluetooth_win32__error_message(error).c_str());
+    assert(err == 0);
+
+    return 0;
+  }
+}
+
 static js_typedarray_t<uint8_t>
 bare_bluetooth_win32__bytes(js_env_t *env, IBuffer const &buffer) {
   int err;
@@ -2102,6 +2218,11 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("subscribeSessionMaxPduSizeChanged", bare_bluetooth_win32_session_subscribe_max_pdu_size_changed)
   V("unsubscribeSessionMaxPduSizeChanged", bare_bluetooth_win32_session_unsubscribe_max_pdu_size_changed)
   V("destroySession", bare_bluetooth_win32_session_destroy)
+  V("getServiceCharacteristics", bare_bluetooth_win32_service_get_characteristics)
+  V("getServiceCharacteristicsForUuid", bare_bluetooth_win32_service_get_characteristics_for_uuid)
+  V("getCharacteristicUuid", bare_bluetooth_win32_characteristic_get_uuid)
+  V("getCharacteristicAttributeHandle", bare_bluetooth_win32_characteristic_get_attribute_handle)
+  V("getCharacteristicCharacteristicProperties", bare_bluetooth_win32_characteristic_get_characteristic_properties)
   V("watcherInit", bare_bluetooth_win32_watcher_init)
   V("watcherStart", bare_bluetooth_win32_watcher_start)
   V("watcherStop", bare_bluetooth_win32_watcher_stop)
@@ -2159,6 +2280,17 @@ bare_bluetooth_win32_exports(js_env_t *env, js_value_t *exports) {
   V("BLUETOOTH_ERROR_DISABLED_BY_USER", BluetoothError::DisabledByUser)
   V("BLUETOOTH_ERROR_CONSENT_REQUIRED", BluetoothError::ConsentRequired)
   V("BLUETOOTH_ERROR_TRANSPORT_NOT_SUPPORTED", BluetoothError::TransportNotSupported)
+  V("CHARACTERISTIC_PROPERTIES_NONE", GattCharacteristicProperties::None)
+  V("CHARACTERISTIC_PROPERTIES_BROADCAST", GattCharacteristicProperties::Broadcast)
+  V("CHARACTERISTIC_PROPERTIES_READ", GattCharacteristicProperties::Read)
+  V("CHARACTERISTIC_PROPERTIES_WRITE_WITHOUT_RESPONSE", GattCharacteristicProperties::WriteWithoutResponse)
+  V("CHARACTERISTIC_PROPERTIES_WRITE", GattCharacteristicProperties::Write)
+  V("CHARACTERISTIC_PROPERTIES_NOTIFY", GattCharacteristicProperties::Notify)
+  V("CHARACTERISTIC_PROPERTIES_INDICATE", GattCharacteristicProperties::Indicate)
+  V("CHARACTERISTIC_PROPERTIES_AUTHENTICATED_SIGNED_WRITES", GattCharacteristicProperties::AuthenticatedSignedWrites)
+  V("CHARACTERISTIC_PROPERTIES_EXTENDED_PROPERTIES", GattCharacteristicProperties::ExtendedProperties)
+  V("CHARACTERISTIC_PROPERTIES_RELIABLE_WRITES", GattCharacteristicProperties::ReliableWrites)
+  V("CHARACTERISTIC_PROPERTIES_WRITABLE_AUXILIARIES", GattCharacteristicProperties::WritableAuxiliaries)
   V("WATCHER_STATUS_CREATED", BluetoothLEAdvertisementWatcherStatus::Created)
   V("WATCHER_STATUS_STARTED", BluetoothLEAdvertisementWatcherStatus::Started)
   V("WATCHER_STATUS_STOPPING", BluetoothLEAdvertisementWatcherStatus::Stopping)
