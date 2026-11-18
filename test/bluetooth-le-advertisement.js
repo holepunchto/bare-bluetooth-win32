@@ -19,10 +19,6 @@ test('BluetoothLEAdvertisement properties', (t) => {
     advertisement.flags = 0xffffffff
     t.is(advertisement.flags, 0xffffffff)
 
-    advertisement.flags = null
-    t.is(advertisement.flags, 0)
-
-    advertisement.flags = GENERAL_DISCOVERABLE_MODE
     advertisement.flags = undefined
     t.is(advertisement.flags, 0)
 
@@ -114,11 +110,14 @@ test('BluetoothLEAdvertisement validation', (t) => {
     }, TypeError)
   )
 
-  t.test('flags not an integer, null or undefined', (t) =>
+  t.test('flags not an integer or undefined', (t) => {
     t.exception.all(() => {
       advertisement.flags = '1'
     }, TypeError)
-  )
+    t.exception.all(() => {
+      advertisement.flags = null
+    }, TypeError)
+  })
 
   t.test('flags out of range', (t) =>
     t.exception.all(() => {

@@ -125,7 +125,7 @@ const watcher = new BluetoothLEAdvertisementWatcher(filter)
 ```
 
 - `watcher.advertisementFilter` is the filter the watcher holds, not a copy: changing it changes the watcher's filter. Windows reads the filter when a scan starts, so a change takes effect at the next `start()`.
-- `flags` reads `0` when the advertisement has none; setting `0`, `null` or `undefined` clears them. A received advertisement's `transmitPowerLevelInDBm` is `undefined` when it carries none.
+- `flags` reads `0` when the advertisement has none; setting `0` or `undefined` clears them. A received advertisement's `transmitPowerLevelInDBm` is `undefined` when it carries none.
 - Unlike WinRT, the lists (`serviceUuids`, `manufacturerData`, `dataSections`, `bytePatterns`) aren't live `IVector`s and their entries aren't WinRT objects: a list reads as a frozen array of frozen records, and you assign a new array to change it. WinRT's `BluetoothLEManufacturerData`, `BluetoothLEAdvertisementDataSection` and `BluetoothLEAdvertisementBytePattern` classes aren't exposed. `getManufacturerDataByCompanyId()` and `getSectionsByType()` return the matching entries.
 - `'received'` delivers a plain snapshot of the advertisement, copied on Windows' thread, not a `BluetoothLEAdvertisement`.
 

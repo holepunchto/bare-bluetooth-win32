@@ -177,7 +177,7 @@ export class BluetoothLEAdvertisement {
   localName: string
 
   get flags(): number
-  set flags(flags: number | null | undefined)
+  set flags(flags: number | undefined)
 
   serviceUuids: readonly string[]
 
