@@ -71,7 +71,7 @@ test('getGattServicesAsync returns the services', { skip: address === null }, as
 
   t.ok(result instanceof GattDeviceServicesResult)
   t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
-  t.is(result.protocolError, null)
+  t.is(result.protocolError, undefined)
   t.ok(Object.isFrozen(result.services) && result.services === result.services)
   t.ok(result.services.length > 0)
   t.ok(result.services.every((s) => s instanceof GattDeviceService))

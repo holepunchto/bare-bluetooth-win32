@@ -60,31 +60,6 @@ hook('setup', { skip: address === null }, async (t) => {
   if (service === null) throw new Error('The peripheral does not run the test server')
 })
 
-async function characteristicFor(uuid) {
-  const { characteristics } = await service.getCharacteristicsForUuidAsync(uuid)
-
-  return characteristics[0]
-}
-
-function text(value) {
-  return String.fromCharCode(...value)
-}
-
-// A write without response isn't acknowledged: a read right after it can reach the peripheral
-// first. Read until the value is there, for at most a second.
-async function readUntil(characteristic, value) {
-  const expected = text(value)
-
-  let result
-  for (let i = 0; i < 20; i++) {
-    result = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
-    if (text(result.value) === expected) break
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  }
-
-  return result.value
-}
-
 test(
   'characteristic discovery rejects invalid arguments',
   { skip: address === null },
@@ -109,7 +84,7 @@ test(
 
     t.ok(result instanceof GattCharacteristicsResult)
     t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
-    t.is(result.protocolError, null)
+    t.is(result.protocolError, undefined)
     t.ok(
       Object.isFrozen(result.characteristics) && result.characteristics === result.characteristics
     )
@@ -167,16 +142,34 @@ test('readValueAsync rejects invalid arguments', { skip: address === null }, asy
 })
 
 test(
-  'writeValueWithResultAsync rejects invalid arguments',
+  'writeValueWithResultAsync rejects a value that is not a Uint8Array',
   { skip: address === null },
   async (t) => {
     const characteristic = await characteristicFor(STORE)
 
     await t.exception.all(characteristic.writeValueWithResultAsync([1]), TypeError)
+  }
+)
+
+test(
+  'writeValueWithResultAsync rejects a write option that is not a number',
+  { skip: address === null },
+  async (t) => {
+    const characteristic = await characteristicFor(STORE)
+
     await t.exception.all(
       characteristic.writeValueWithResultAsync(new Uint8Array(1), null),
       TypeError
     )
+  }
+)
+
+test(
+  'writeValueWithResultAsync rejects an unknown write option',
+  { skip: address === null },
+  async (t) => {
+    const characteristic = await characteristicFor(STORE)
+
     await t.exception.all(
       characteristic.writeValueWithResultAsync(new Uint8Array(1), 7),
       RangeError
@@ -191,7 +184,7 @@ test('readValueAsync reads the value', { skip: address === null }, async (t) => 
 
   t.ok(result instanceof GattReadResult)
   t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
-  t.is(result.protocolError, null)
+  t.is(result.protocolError, undefined)
   t.ok(result.value instanceof Uint8Array && /^hello \d+$/.test(text(result.value)))
 })
 
@@ -233,7 +226,7 @@ test('writeValueWithResultAsync writes with response', { skip: address === null 
 
   t.ok(result instanceof GattWriteResult)
   t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
-  t.is(result.protocolError, null)
+  t.is(result.protocolError, undefined)
   t.alike((await characteristic.readValueAsync(constants.cacheMode.UNCACHED)).value, value)
 })
 
@@ -276,7 +269,7 @@ test(
     )
 
     t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
-    t.is(result.protocolError, null)
+    t.is(result.protocolError, undefined)
   }
 )
 
@@ -335,3 +328,28 @@ hook('teardown', { skip: address === null }, () => {
   if (service) service.destroy()
   if (device) device.destroy()
 })
+
+async function characteristicFor(uuid) {
+  const { characteristics } = await service.getCharacteristicsForUuidAsync(uuid)
+
+  return characteristics[0]
+}
+
+function text(value) {
+  return String.fromCharCode(...value)
+}
+
+// A write without response isn't acknowledged: a read right after it can reach the peripheral
+// first. Read until the value is there, for at most a second.
+async function readUntil(characteristic, value) {
+  const expected = text(value)
+
+  let result
+  for (let i = 0; i < 20; i++) {
+    result = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+    if (text(result.value) === expected) break
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+
+  return result.value
+}

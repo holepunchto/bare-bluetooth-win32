@@ -20,7 +20,15 @@ test('BluetoothLEAdvertisement properties', (t) => {
     t.is(advertisement.flags, 0xffffffff)
 
     advertisement.flags = null
-    t.is(advertisement.flags, null)
+    t.is(advertisement.flags, 0)
+
+    advertisement.flags = GENERAL_DISCOVERABLE_MODE
+    advertisement.flags = undefined
+    t.is(advertisement.flags, 0)
+
+    advertisement.flags = GENERAL_DISCOVERABLE_MODE
+    advertisement.flags = 0
+    t.is(advertisement.flags, 0)
   })
 
   t.test('serviceUuids, lowercased', (t) => {
@@ -106,9 +114,9 @@ test('BluetoothLEAdvertisement validation', (t) => {
     }, TypeError)
   )
 
-  t.test('flags not an integer or null', (t) =>
+  t.test('flags not an integer, null or undefined', (t) =>
     t.exception.all(() => {
-      advertisement.flags = undefined
+      advertisement.flags = '1'
     }, TypeError)
   )
 
