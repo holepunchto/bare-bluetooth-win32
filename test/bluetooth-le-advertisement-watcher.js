@@ -124,7 +124,8 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
   t.test('timestamp', (t) => t.ok(Math.abs(event.timestamp - Date.now()) < 60000))
   t.test('transmitPowerLevelInDBm', (t) =>
     t.ok(
-      event.transmitPowerLevelInDBm === null || typeof event.transmitPowerLevelInDBm === 'number'
+      event.transmitPowerLevelInDBm === undefined ||
+        typeof event.transmitPowerLevelInDBm === 'number'
     )
   )
   t.test('isAnonymous', (t) => t.is(typeof event.isAnonymous, 'boolean'))
@@ -141,9 +142,7 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
       )
     )
   })
-  t.test('advertisement.flags', (t) =>
-    t.ok(advertisement.flags === null || typeof advertisement.flags === 'number')
-  )
+  t.test('advertisement.flags', (t) => t.is(typeof advertisement.flags, 'number'))
 
   t.test('advertisement.dataSections', (t) => {
     t.ok(Array.isArray(advertisement.dataSections))
@@ -161,7 +160,7 @@ test('BluetoothLEAdvertisementWatcher received', async (t) => {
       ({ dataType }) => dataType === constants.advertisementDataType.FLAGS
     )
 
-    t.is(section && section.data.length > 0 ? section.data[0] : null, advertisement.flags)
+    t.is(section && section.data.length > 0 ? section.data[0] : 0, advertisement.flags)
   })
 })
 

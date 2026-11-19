@@ -11,7 +11,7 @@ npm i bare-bluetooth-win32
 
 ## Status
 
-`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `GattCharacteristic`, `GattCharacteristicsResult`, `BluetoothDeviceId`, `GattSession`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
+`BluetoothAdapter`, `Radio`, `BluetoothLEDevice`, `GattDeviceService`, `GattDeviceServicesResult`, `GattCharacteristic`, `GattCharacteristicsResult`, `GattReadResult`, `GattWriteResult`, `BluetoothDeviceId`, `GattSession`, `BluetoothLEAdvertisementWatcher`, `BluetoothLEAdvertisementFilter` and `BluetoothLEAdvertisement`.
 
 ## Device
 
@@ -40,7 +40,7 @@ if (result.status === constants.gattCommunicationStatus.SUCCESS) {
 }
 ```
 
-- The result is a `GattDeviceServicesResult` read once when the call completes: `status`, `protocolError` (a number or `null`) and `services` (a frozen array). A status other than `SUCCESS` resolves; only a failed call rejects.
+- The result is a `GattDeviceServicesResult` read once when the call completes: `status`, `protocolError` (a number, or `undefined` when nothing was refused) and `services` (a frozen array). A status other than `SUCCESS` resolves; only a failed call rejects.
 - Discovery is a GATT operation and may bring the link up. `service.destroy()` closes the WinRT service and releases it; it doesn't control the link.
 - Separate discoveries may return the same WinRT service: destroying one can close it for a result from another discovery. GATT operations on that one then fail with "The object has been closed"; its `uuid` and `attributeHandle` still read.
 
@@ -60,6 +60,23 @@ for (const characteristic of result.characteristics) {
 - The result is a `GattCharacteristicsResult`, read once as the services result: `status`, `protocolError` and `characteristics` (a frozen array).
 - `characteristicProperties` is WinRT's flags: test them against `constants.characteristicProperties`.
 - WinRT's characteristic isn't closable: there's no `destroy()`. After its service is destroyed its getters still read.
+
+```js
+const read = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+if (read.status === constants.gattCommunicationStatus.SUCCESS) console.log(read.value)
+
+const write = await characteristic.writeValueWithResultAsync(
+  new Uint8Array([1, 2, 3]),
+  constants.writeOption.WRITE_WITHOUT_RESPONSE
+)
+if (write.protocolError === constants.gattProtocolError.WRITE_NOT_PERMITTED)
+  console.log('not writable')
+```
+
+- `readValueAsync(cacheMode)` resolves to a `GattReadResult`: `status`, `value` (a `Uint8Array`, empty when nothing was read) and `protocolError`. `UNCACHED` reads from the peripheral; `CACHED`, or no cache mode, may answer with the last value Windows has for it, read or notified.
+- `writeValueWithResultAsync(value, writeOption)` takes a `Uint8Array` and resolves to a `GattWriteResult`: `status` and `protocolError`. Without a write option the write went with response, measured on a characteristic that allows both. A write without response isn't acknowledged by the peripheral: `SUCCESS` means Windows sent it (measured: `SUCCESS` with an undefined `protocolError` where the peripheral refuses writes), and a read right after it may reach the peripheral first.
+- A peripheral's refusal is a result, not a rejection: `status` is `PROTOCOL_ERROR` and `protocolError` the ATT error code, which `constants.gattProtocolError` names.
+- After its service is destroyed, reads and writes reject with "The object has been closed".
 
 ## GATT session
 
@@ -108,6 +125,7 @@ const watcher = new BluetoothLEAdvertisementWatcher(filter)
 ```
 
 - `watcher.advertisementFilter` is the filter the watcher holds, not a copy: changing it changes the watcher's filter. Windows reads the filter when a scan starts, so a change takes effect at the next `start()`.
+- `flags` reads `0` when the advertisement has none; setting `0` or `undefined` clears them. A received advertisement's `transmitPowerLevelInDBm` is `undefined` when it carries none.
 - Unlike WinRT, the lists (`serviceUuids`, `manufacturerData`, `dataSections`, `bytePatterns`) aren't live `IVector`s and their entries aren't WinRT objects: a list reads as a frozen array of frozen records, and you assign a new array to change it. WinRT's `BluetoothLEManufacturerData`, `BluetoothLEAdvertisementDataSection` and `BluetoothLEAdvertisementBytePattern` classes aren't exposed. `getManufacturerDataByCompanyId()` and `getSectionsByType()` return the matching entries.
 - `'received'` delivers a plain snapshot of the advertisement, copied on Windows' thread, not a `BluetoothLEAdvertisement`.
 
@@ -134,7 +152,7 @@ bare-make install
 npm test
 ```
 
-The device tests that need a connectable peripheral run when `BARE_BLUETOOTH_TEST_ADDRESS` holds its address in hex, and are skipped otherwise.
+The device tests that need a connectable peripheral run when `BARE_BLUETOOTH_TEST_ADDRESS` holds its address in hex, and are skipped otherwise. The characteristic tests expect the peripheral to run the test GATT server (service `a3f5c2d0-4b7e-4c1a-9e2f-6d8b1c0e7f42`).
 
 ## License
 

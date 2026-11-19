@@ -52,7 +52,7 @@ export class BluetoothLEDevice extends EventEmitter<BluetoothLEDeviceEventMap> {
 
 export class GattDeviceServicesResult {
   readonly status: number
-  readonly protocolError: number | null
+  readonly protocolError: number | undefined
   readonly services: readonly GattDeviceService[]
 }
 
@@ -74,7 +74,7 @@ export class GattDeviceService {
 
 export class GattCharacteristicsResult {
   readonly status: number
-  readonly protocolError: number | null
+  readonly protocolError: number | undefined
   readonly characteristics: readonly GattCharacteristic[]
 }
 
@@ -82,6 +82,21 @@ export class GattCharacteristic {
   readonly uuid: string
   readonly attributeHandle: number
   readonly characteristicProperties: number
+
+  readValueAsync(cacheMode?: number): Promise<GattReadResult>
+
+  writeValueWithResultAsync(value: Uint8Array, writeOption?: number): Promise<GattWriteResult>
+}
+
+export class GattReadResult {
+  readonly status: number
+  readonly value: Uint8Array
+  readonly protocolError: number | undefined
+}
+
+export class GattWriteResult {
+  readonly status: number
+  readonly protocolError: number | undefined
 }
 
 export class BluetoothDeviceId {
@@ -124,7 +139,7 @@ export interface BluetoothLEAdvertisementDataSection {
 export interface BluetoothLEAdvertisementSnapshot {
   localName: string
   serviceUuids: string[]
-  flags: number | null
+  flags: number
   dataSections: BluetoothLEAdvertisementDataSection[]
 }
 
@@ -134,7 +149,7 @@ export interface BluetoothLEAdvertisementReceived {
   rawSignalStrengthInDBm: number
   advertisementType: number
   timestamp: number
-  transmitPowerLevelInDBm: number | null
+  transmitPowerLevelInDBm: number | undefined
   isAnonymous: boolean
   isConnectable: boolean
   isScannable: boolean
@@ -161,7 +176,8 @@ export class BluetoothLEAdvertisement {
 
   localName: string
 
-  flags: number | null
+  get flags(): number
+  set flags(flags: number | undefined)
 
   serviceUuids: readonly string[]
 

@@ -4,6 +4,8 @@ const {
   BluetoothLEDevice,
   GattCharacteristic,
   GattCharacteristicsResult,
+  GattReadResult,
+  GattWriteResult,
   constants
 } = require('..')
 
@@ -13,6 +15,10 @@ const address = env.BARE_BLUETOOTH_TEST_ADDRESS
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ABSENT = '00001234-0000-1000-8000-00805f9b34fb'
+const SERVICE = 'a3f5c2d0-4b7e-4c1a-9e2f-6d8b1c0e7f42'
+const HELLO = 'a3f5c2d1-4b7e-4c1a-9e2f-6d8b1c0e7f42'
+const STORE = 'a3f5c2d2-4b7e-4c1a-9e2f-6d8b1c0e7f42'
+const REFUSE = 'a3f5c2d4-4b7e-4c1a-9e2f-6d8b1c0e7f42'
 
 test('GattCharacteristic cannot be constructed directly', (t) => {
   t.exception.all(() => new GattCharacteristic(), /cannot be constructed directly/)
@@ -20,6 +26,14 @@ test('GattCharacteristic cannot be constructed directly', (t) => {
 
 test('GattCharacteristicsResult cannot be constructed directly', (t) => {
   t.exception.all(() => new GattCharacteristicsResult(), /cannot be constructed directly/)
+})
+
+test('GattReadResult cannot be constructed directly', (t) => {
+  t.exception.all(() => new GattReadResult(), /cannot be constructed directly/)
+})
+
+test('GattWriteResult cannot be constructed directly', (t) => {
+  t.exception.all(() => new GattWriteResult(), /cannot be constructed directly/)
 })
 
 let device = null
@@ -32,22 +46,18 @@ hook('setup', { skip: address === null }, async (t) => {
 
   if (device === null) throw new Error('Windows does not know the peripheral address')
 
-  const { status, services } = await device.getGattServicesAsync(constants.cacheMode.UNCACHED)
+  const { status, services } = await device.getGattServicesForUuidAsync(
+    SERVICE,
+    constants.cacheMode.UNCACHED
+  )
 
   t.is(status, constants.gattCommunicationStatus.SUCCESS, 'the discovery reaches the peripheral')
 
-  for (const candidate of services) {
-    const { characteristics } = await candidate.getCharacteristicsAsync()
+  service = services.length > 0 ? services[0] : null
 
-    if (characteristics.length > 0) {
-      service = candidate
-      break
-    }
-  }
+  t.ok(service, 'the test service')
 
-  t.ok(service, 'a service with characteristics')
-
-  if (service === null) throw new Error('The peripheral has no service with characteristics')
+  if (service === null) throw new Error('The peripheral does not run the test server')
 })
 
 test(
@@ -74,7 +84,7 @@ test(
 
     t.ok(result instanceof GattCharacteristicsResult)
     t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
-    t.is(result.protocolError, null)
+    t.is(result.protocolError, undefined)
     t.ok(
       Object.isFrozen(result.characteristics) && result.characteristics === result.characteristics
     )
@@ -124,12 +134,171 @@ test(
   }
 )
 
+test('readValueAsync rejects invalid arguments', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(STORE)
+
+  await t.exception.all(characteristic.readValueAsync(null), TypeError)
+  await t.exception.all(characteristic.readValueAsync(7), RangeError)
+})
+
 test(
-  "a characteristic's getters still read after its service is destroyed",
+  'writeValueWithResultAsync rejects a value that is not a Uint8Array',
   { skip: address === null },
   async (t) => {
-    const { characteristics } = await service.getCharacteristicsAsync()
-    const [characteristic] = characteristics
+    const characteristic = await characteristicFor(STORE)
+
+    await t.exception.all(characteristic.writeValueWithResultAsync([1]), TypeError)
+  }
+)
+
+test(
+  'writeValueWithResultAsync rejects a write option that is not a number',
+  { skip: address === null },
+  async (t) => {
+    const characteristic = await characteristicFor(STORE)
+
+    await t.exception.all(
+      characteristic.writeValueWithResultAsync(new Uint8Array(1), null),
+      TypeError
+    )
+  }
+)
+
+test(
+  'writeValueWithResultAsync rejects an unknown write option',
+  { skip: address === null },
+  async (t) => {
+    const characteristic = await characteristicFor(STORE)
+
+    await t.exception.all(
+      characteristic.writeValueWithResultAsync(new Uint8Array(1), 7),
+      RangeError
+    )
+  }
+)
+
+test('readValueAsync reads the value', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(HELLO)
+
+  const result = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+
+  t.ok(result instanceof GattReadResult)
+  t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+  t.is(result.protocolError, undefined)
+  t.ok(result.value instanceof Uint8Array && /^hello \d+$/.test(text(result.value)))
+})
+
+test('readValueAsync reads without a cache mode', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(HELLO)
+
+  const result = await characteristic.readValueAsync()
+
+  t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+  t.ok(/^hello \d+$/.test(text(result.value)))
+})
+
+test('a cached read answers from the last value read', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(HELLO)
+
+  const uncached = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+  const cached = await characteristic.readValueAsync(constants.cacheMode.CACHED)
+
+  t.is(text(cached.value), text(uncached.value))
+})
+
+test('uncached reads reach the peripheral each time', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(HELLO)
+
+  const first = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+  const second = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+
+  t.not(text(second.value), text(first.value))
+})
+
+test('writeValueWithResultAsync writes with response', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(STORE)
+  const value = new Uint8Array([0x77, 0x01])
+
+  const result = await characteristic.writeValueWithResultAsync(
+    value,
+    constants.writeOption.WRITE_WITH_RESPONSE
+  )
+
+  t.ok(result instanceof GattWriteResult)
+  t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+  t.is(result.protocolError, undefined)
+  t.alike((await characteristic.readValueAsync(constants.cacheMode.UNCACHED)).value, value)
+})
+
+test('writeValueWithResultAsync writes without response', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(STORE)
+  const value = new Uint8Array([0x6e, 0x02])
+
+  const result = await characteristic.writeValueWithResultAsync(
+    value,
+    constants.writeOption.WRITE_WITHOUT_RESPONSE
+  )
+
+  t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+  t.alike(await readUntil(characteristic, value), value)
+})
+
+test(
+  'writeValueWithResultAsync writes without a write option',
+  { skip: address === null },
+  async (t) => {
+    const characteristic = await characteristicFor(STORE)
+    const value = new Uint8Array([0x6f, 0x03])
+
+    const result = await characteristic.writeValueWithResultAsync(value)
+
+    t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+    t.alike((await characteristic.readValueAsync(constants.cacheMode.UNCACHED)).value, value)
+  }
+)
+
+test(
+  "a write without response doesn't surface the peripheral's protocol error",
+  { skip: address === null },
+  async (t) => {
+    const characteristic = await characteristicFor(REFUSE)
+
+    const result = await characteristic.writeValueWithResultAsync(
+      new Uint8Array([1]),
+      constants.writeOption.WRITE_WITHOUT_RESPONSE
+    )
+
+    t.is(result.status, constants.gattCommunicationStatus.SUCCESS)
+    t.is(result.protocolError, undefined)
+  }
+)
+
+test('a refused read resolves with the protocol error', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(REFUSE)
+
+  const result = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+
+  t.is(result.status, constants.gattCommunicationStatus.PROTOCOL_ERROR)
+  t.is(result.protocolError, constants.gattProtocolError.READ_NOT_PERMITTED)
+  t.is(result.value.byteLength, 0)
+})
+
+test('a refused write resolves with the protocol error', { skip: address === null }, async (t) => {
+  const characteristic = await characteristicFor(REFUSE)
+
+  for (const writeOption of [undefined, constants.writeOption.WRITE_WITH_RESPONSE]) {
+    const result = await characteristic.writeValueWithResultAsync(new Uint8Array([1]), writeOption)
+
+    t.is(result.status, constants.gattCommunicationStatus.PROTOCOL_ERROR)
+    t.is(result.protocolError, constants.gattProtocolError.WRITE_NOT_PERMITTED)
+  }
+})
+
+test(
+  'after its service is destroyed a characteristic still reads its getters, and its operations reject',
+  { skip: address === null },
+  async (t) => {
+    const characteristic = await characteristicFor(STORE)
     const { uuid, attributeHandle, characteristicProperties } = characteristic
 
     service.destroy()
@@ -137,6 +306,11 @@ test(
     t.is(characteristic.uuid, uuid)
     t.is(characteristic.attributeHandle, attributeHandle)
     t.is(characteristic.characteristicProperties, characteristicProperties)
+    await t.exception(characteristic.readValueAsync(), /\(0x80000013\)$/)
+    await t.exception(
+      characteristic.writeValueWithResultAsync(new Uint8Array([1])),
+      /\(0x80000013\)$/
+    )
   }
 )
 
@@ -154,3 +328,28 @@ hook('teardown', { skip: address === null }, () => {
   if (service) service.destroy()
   if (device) device.destroy()
 })
+
+async function characteristicFor(uuid) {
+  const { characteristics } = await service.getCharacteristicsForUuidAsync(uuid)
+
+  return characteristics[0]
+}
+
+function text(value) {
+  return String.fromCharCode(...value)
+}
+
+// A write without response isn't acknowledged: a read right after it can reach the peripheral
+// first. Read until the value is there, for at most a second.
+async function readUntil(characteristic, value) {
+  const expected = text(value)
+
+  let result
+  for (let i = 0; i < 20; i++) {
+    result = await characteristic.readValueAsync(constants.cacheMode.UNCACHED)
+    if (text(result.value) === expected) break
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+
+  return result.value
+}
