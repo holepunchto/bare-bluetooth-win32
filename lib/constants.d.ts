@@ -1,17 +1,23 @@
-/** WinRT's BluetoothAddressType, the bluetoothAddressType of 'received' */
+/**
+ * WinRT's `BluetoothAddressType`, used by `BluetoothLEDevice.fromBluetoothAddressAsync()`,
+ * `BluetoothLEDevice.bluetoothAddressType`, and `'received'` (`bluetoothAddressType`).
+ */
 export const addressType: {
   readonly PUBLIC: number
   readonly RANDOM: number
   readonly UNSPECIFIED: number
 }
 
-/** WinRT's BluetoothConnectionStatus, the connectionStatus of BluetoothLEDevice */
+/** WinRT's `BluetoothConnectionStatus`, the `connectionStatus` of `BluetoothLEDevice`. */
 export const connectionStatus: {
   readonly DISCONNECTED: number
   readonly CONNECTED: number
 }
 
-/** WinRT's GattCommunicationStatus, the status of a GATT result */
+/**
+ * WinRT's `GattCommunicationStatus`, the `status` of `GattDeviceServicesResult`,
+ * `GattCharacteristicsResult`, `GattReadResult`, and `GattWriteResult`.
+ */
 export const gattCommunicationStatus: {
   readonly SUCCESS: number
   readonly UNREACHABLE: number
@@ -19,13 +25,19 @@ export const gattCommunicationStatus: {
   readonly ACCESS_DENIED: number
 }
 
-/** WinRT's BluetoothCacheMode, the cacheMode of the GATT discovery and read calls */
+/**
+ * WinRT's `BluetoothCacheMode`, the `cacheMode` of the GATT discovery calls and
+ * `GattCharacteristic.readValueAsync()`.
+ */
 export const cacheMode: {
   readonly CACHED: number
   readonly UNCACHED: number
 }
 
-/** WinRT's GattCharacteristicProperties (flags), the characteristicProperties of GattCharacteristic */
+/**
+ * WinRT's `GattCharacteristicProperties` (flags), the `characteristicProperties` bitmask of
+ * `GattCharacteristic`.
+ */
 export const characteristicProperties: {
   readonly NONE: number
   readonly BROADCAST: number
@@ -40,13 +52,28 @@ export const characteristicProperties: {
   readonly WRITABLE_AUXILIARIES: number
 }
 
-/** WinRT's GattWriteOption, the writeOption of GattCharacteristic.writeValueWithResultAsync */
+/**
+ * WinRT's `GattWriteOption`, the `writeOption` of `GattCharacteristic.writeValueWithResultAsync()`.
+ */
 export const writeOption: {
   readonly WRITE_WITH_RESPONSE: number
   readonly WRITE_WITHOUT_RESPONSE: number
 }
 
-/** WinRT's GattProtocolError (the ATT error codes), the protocolError of a GATT result */
+/**
+ * WinRT's `GattClientCharacteristicConfigurationDescriptorValue`, the `value` of
+ * `GattCharacteristic.writeClientCharacteristicConfigurationDescriptorWithResultAsync()`.
+ */
+export const clientCharacteristicConfigurationDescriptorValue: {
+  readonly NONE: number
+  readonly NOTIFY: number
+  readonly INDICATE: number
+}
+
+/**
+ * WinRT's `GattProtocolError` (the ATT error codes), the `protocolError` of a GATT result when
+ * `status` is `gattCommunicationStatus.PROTOCOL_ERROR`.
+ */
 export const gattProtocolError: {
   readonly INVALID_HANDLE: number
   readonly READ_NOT_PERMITTED: number
@@ -67,13 +94,19 @@ export const gattProtocolError: {
   readonly INSUFFICIENT_RESOURCES: number
 }
 
-/** WinRT's GattSessionStatus, the sessionStatus of GattSession */
+/**
+ * WinRT's `GattSessionStatus`, the `sessionStatus` of `GattSession` and the `status` of
+ * `'sessionStatusChanged'`.
+ */
 export const sessionStatus: {
   readonly CLOSED: number
   readonly ACTIVE: number
 }
 
-/** WinRT's BluetoothError, the error of 'sessionStatusChanged' and of the watcher's 'stopped' */
+/**
+ * WinRT's `BluetoothError`, the `error` of `GattSession`'s `'sessionStatusChanged'` and of
+ * `BluetoothLEAdvertisementWatcher`'s `'stopped'`.
+ */
 export const bluetoothError: {
   readonly SUCCESS: number
   readonly RADIO_NOT_AVAILABLE: number
@@ -87,7 +120,7 @@ export const bluetoothError: {
   readonly TRANSPORT_NOT_SUPPORTED: number
 }
 
-/** WinRT's RadioState, the state of Radio */
+/** WinRT's `RadioState`, the `state` of `Radio`. */
 export const radioState: {
   readonly UNKNOWN: number
   readonly ON: number
@@ -95,7 +128,10 @@ export const radioState: {
   readonly DISABLED: number
 }
 
-/** WinRT's BluetoothLEAdvertisementWatcherStatus, the status of BluetoothLEAdvertisementWatcher */
+/**
+ * WinRT's `BluetoothLEAdvertisementWatcherStatus`, the `status` of
+ * `BluetoothLEAdvertisementWatcher`.
+ */
 export const advertisementWatcherStatus: {
   readonly CREATED: number
   readonly STARTED: number
@@ -104,14 +140,17 @@ export const advertisementWatcherStatus: {
   readonly ABORTED: number
 }
 
-/** WinRT's BluetoothLEScanningMode, the scanningMode of BluetoothLEAdvertisementWatcher */
+/** WinRT's `BluetoothLEScanningMode`, the `scanningMode` of `BluetoothLEAdvertisementWatcher`. */
 export const scanningMode: {
   readonly PASSIVE: number
   readonly ACTIVE: number
   readonly NONE: number
 }
 
-/** WinRT's BluetoothLEAdvertisementType, the advertisementType of 'received' */
+/**
+ * WinRT's `BluetoothLEAdvertisementType`, the `advertisementType` of
+ * `BluetoothLEAdvertisementWatcher`'s `'received'` event.
+ */
 export const advertisementType: {
   readonly CONNECTABLE_UNDIRECTED: number
   readonly CONNECTABLE_DIRECTED: number
@@ -121,7 +160,10 @@ export const advertisementType: {
   readonly EXTENDED: number
 }
 
-/** WinRT's BluetoothLEAdvertisementFlags, bits of advertisement.flags */
+/**
+ * WinRT's `BluetoothLEAdvertisementFlags`, bits of `BluetoothLEAdvertisement.flags` and
+ * `BluetoothLEAdvertisementSnapshot.flags`.
+ */
 export const advertisementFlags: {
   readonly NONE: number
   readonly LIMITED_DISCOVERABLE_MODE: number
@@ -131,7 +173,10 @@ export const advertisementFlags: {
   readonly DUAL_MODE_HOST_CAPABLE: number
 }
 
-/** WinRT's BluetoothLEAdvertisementDataTypes, the dataType of each data section */
+/**
+ * WinRT's `BluetoothLEAdvertisementDataTypes`, the `dataType` of `dataSections`,
+ * `getSectionsByType()`, and `bytePatterns`.
+ */
 export const advertisementDataType: {
   readonly FLAGS: number
   readonly INCOMPLETE_SERVICE_16BIT_UUIDS: number
