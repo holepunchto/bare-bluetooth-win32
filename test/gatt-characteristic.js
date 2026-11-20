@@ -390,6 +390,8 @@ test(
   'removing the last listener writes nothing, and a new listener subscribes again',
   { skip: address === null },
   async (t) => {
+    t.plan(1)
+
     const characteristic = await characteristicFor(HELLO)
     const onvaluechanged = () => {}
 
