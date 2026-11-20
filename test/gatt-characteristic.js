@@ -316,6 +316,8 @@ test('the CCCD write rejects invalid arguments', { skip: address === null }, asy
 })
 
 test('notifications arrive after the CCCD write NOTIFY', { skip: address === null }, async (t) => {
+  t.plan(7)
+
   const characteristic = await characteristicFor(HELLO)
   const next = nextValueChanged(characteristic)
 
@@ -340,6 +342,8 @@ test('notifications arrive after the CCCD write NOTIFY', { skip: address === nul
 })
 
 test('indications arrive after the CCCD write INDICATE', { skip: address === null }, async (t) => {
+  t.plan(3)
+
   const characteristic = await characteristicFor(INDICATE)
   const next = nextValueChanged(characteristic)
 

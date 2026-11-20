@@ -1634,13 +1634,11 @@ bare_bluetooth_win32_characteristic_subscribe(
 
 static void
 bare_bluetooth_win32_characteristic_unsubscribe(js_env_t *env, js_receiver_t, bare_bluetooth_win32_characteristic_t *characteristic) {
-  int err;
-
   if (characteristic->closed || characteristic->tsfn == nullptr) return;
 
   characteristic->value_changed_revoker.revoke();
 
-  err = js_unref_threadsafe_function(env, characteristic->tsfn);
+  int err = js_unref_threadsafe_function(env, characteristic->tsfn);
   assert(err == 0);
 }
 
