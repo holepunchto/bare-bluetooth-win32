@@ -1,221 +1,701 @@
 import { EventEmitter, EventMap } from 'bare-events'
 
+/**
+ * The local Bluetooth controller, as WinRT's `BluetoothAdapter`. Obtained from
+ * `BluetoothAdapter.getDefaultAsync()`; cannot be constructed directly.
+ */
 export class BluetoothAdapter {
+  /** The Windows device interface identifier of the adapter. */
   readonly deviceId: string
+  /** The Bluetooth address of the adapter. */
   readonly bluetoothAddress: bigint
+  /** Whether the adapter supports Bluetooth Low Energy (BLE). */
   readonly isLowEnergySupported: boolean
+  /** Whether the adapter supports the BLE central role. */
   readonly isCentralRoleSupported: boolean
+  /** Whether the adapter supports the BLE peripheral role. */
   readonly isPeripheralRoleSupported: boolean
 
+  /**
+   * Resolve the system's default `BluetoothAdapter`, or `null` when the machine has no Bluetooth
+   * adapter.
+   */
   static getDefaultAsync(): Promise<BluetoothAdapter | null>
 
+  /** Resolve the `Radio` for this adapter, or `null` when none is available. */
   getRadioAsync(): Promise<Radio | null>
 }
 
 export interface RadioEventMap extends EventMap {
+  /**
+   * Emitted when the radio state changes; read `radio.state` for the new value. A listener keeps
+   * the process alive until it is removed or the radio is destroyed.
+   */
   stateChanged: []
 }
 
+/**
+ * A Bluetooth radio, as WinRT's `Windows.Devices.Radios.Radio`. Obtained from
+ * `adapter.getRadioAsync()`; cannot be constructed directly.
+ */
 export class Radio extends EventEmitter<RadioEventMap> {
+  /** The current radio state, one of `constants.radioState`. Still readable after `destroy()`. */
   readonly state: number
 
+  /**
+   * Unsubscribe from native state changes and remove `'stateChanged'` listeners. `state` remains
+   * readable afterwards, and listeners added after `destroy()` do not subscribe again.
+   */
   destroy(): void
 
   [Symbol.dispose](): void
 }
 
 export interface BluetoothLEDeviceEventMap extends EventMap {
+  /**
+   * Emitted when `device.connectionStatus` changes. A listener keeps the process alive until it is
+   * removed or the device is destroyed.
+   */
   connectionStatusChanged: []
 }
 
+/**
+ * A remote BLE peripheral, as WinRT's `BluetoothLEDevice`. Obtained from
+ * `BluetoothLEDevice.fromBluetoothAddressAsync()`; cannot be constructed directly.
+ *
+ * Creating a device does not connect to it: Windows brings the link up with the first GATT
+ * operation. Destroy a device when done with it; its getters throw and its GATT calls reject
+ * afterwards.
+ */
 export class BluetoothLEDevice extends EventEmitter<BluetoothLEDeviceEventMap> {
+  /**
+   * Resolve a `BluetoothLEDevice` for `address`, or `null` when Windows does not know it. Creating
+   * a device does not connect to it, and Windows may find a device in its cache while the
+   * peripheral is absent. Rejects with `TypeError` or `RangeError` if `address` or `addressType` is
+   * invalid.
+   * @param address - The Bluetooth address as an unsigned 64-bit `bigint`.
+   * @param addressType - One of `constants.addressType`.
+   */
   static fromBluetoothAddressAsync(
     address: bigint,
     addressType?: number
   ): Promise<BluetoothLEDevice | null>
 
+  /** The Windows device interface identifier of the device. Throws after `destroy()`. */
   readonly deviceId: string
+  /**
+   * The advertised name until Windows has connected, then the device's own name. Throws after
+   * `destroy()`.
+   */
   readonly name: string
+  /** The Bluetooth address of the device. Throws after `destroy()`. */
   readonly bluetoothAddress: bigint
+  /** The address type of the device, one of `constants.addressType`. Throws after `destroy()`. */
   readonly bluetoothAddressType: number
+  /**
+   * The current connection status, one of `constants.connectionStatus`. Throws after `destroy()`.
+   */
   readonly connectionStatus: number
+  /**
+   * The `BluetoothDeviceId` of the device, returning the same object on every read. Throws after
+   * `destroy()`, though an id read beforehand stays valid.
+   */
   readonly bluetoothDeviceId: BluetoothDeviceId
 
+  /**
+   * Discover the GATT services of the device. Discovery is a GATT operation and may bring the link
+   * up. A status other than `SUCCESS` still resolves; only a failed call (invalid `cacheMode`, a
+   * destroyed device, or a WinRT failure) rejects.
+   * @param cacheMode - One of `constants.cacheMode`.
+   */
   getGattServicesAsync(cacheMode?: number): Promise<GattDeviceServicesResult>
 
+  /**
+   * Discover the GATT services of the device matching `uuid`. Discovery is a GATT operation and may
+   * bring the link up. A status other than `SUCCESS` still resolves; only a failed call (invalid
+   * `uuid` or `cacheMode`, a destroyed device, or a WinRT failure) rejects.
+   * @param uuid - Full 128-bit service UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`).
+   * @param cacheMode - One of `constants.cacheMode`.
+   */
   getGattServicesForUuidAsync(uuid: string, cacheMode?: number): Promise<GattDeviceServicesResult>
 
+  /**
+   * Close the underlying WinRT `BluetoothLEDevice` and remove `'connectionStatusChanged'`
+   * listeners. Getters throw and discovery calls reject afterwards.
+   */
   destroy(): void
 
   [Symbol.dispose](): void
 }
 
+/**
+ * Snapshot result of `device.getGattServicesAsync()` or `device.getGattServicesForUuidAsync()`,
+ * read once when the call completes. Cannot be constructed directly.
+ *
+ * A `status` other than `constants.gattCommunicationStatus.SUCCESS` resolves rather than
+ * rejecting; only a failed call rejects.
+ */
 export class GattDeviceServicesResult {
+  /** The outcome of the GATT call, one of `constants.gattCommunicationStatus`. */
   readonly status: number
+  /**
+   * The ATT error code from `constants.gattProtocolError` when `status` is `PROTOCOL_ERROR`, or
+   * `undefined` when nothing was refused.
+   */
   readonly protocolError: number | undefined
+  /** Frozen array of discovered services. */
   readonly services: readonly GattDeviceService[]
 }
 
+/**
+ * A GATT service on a remote device, as WinRT's `GattDeviceService`. Obtained from
+ * `GattDeviceServicesResult.services`; cannot be constructed directly.
+ *
+ * Separate discoveries may return wrappers around the same WinRT service: calling `destroy()` on
+ * one can close it for a result from another discovery. GATT operations on that other wrapper then
+ * reject with `"The object has been closed"` (`0x80000013`), while its `uuid` and
+ * `attributeHandle` still read; on the wrapper where `destroy()` was called, getters throw and
+ * discovery calls reject.
+ *
+ * Measured on Windows 11 with an iPad as the peripheral: the link dropped about 9 s after the last
+ * GATT operation even with the device and its services open, and a discovery after `destroy()`
+ * returned a fresh working service.
+ */
 export class GattDeviceService {
+  /** 128-bit UUID of the service, lowercased. Throws after `destroy()` on this object. */
   readonly uuid: string
+  /** The attribute handle of the service. Throws after `destroy()` on this object. */
   readonly attributeHandle: number
 
+  /**
+   * Discover all characteristics of the service. A status other than `SUCCESS` still resolves;
+   * only a failed call (invalid `cacheMode`, a destroyed service, or `"The object has been closed"`
+   * when closed through another discovery's wrapper) rejects.
+   * @param cacheMode - One of `constants.cacheMode`.
+   */
   getCharacteristicsAsync(cacheMode?: number): Promise<GattCharacteristicsResult>
 
+  /**
+   * Discover the characteristics of the service matching `uuid`. A status other than `SUCCESS`
+   * still resolves; only a failed call (invalid `uuid` or `cacheMode`, a destroyed service, or
+   * `"The object has been closed"` when closed through another discovery's wrapper) rejects.
+   * @param uuid - Full 128-bit characteristic UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`).
+   * @param cacheMode - One of `constants.cacheMode`.
+   */
   getCharacteristicsForUuidAsync(
     uuid: string,
     cacheMode?: number
   ): Promise<GattCharacteristicsResult>
 
+  /**
+   * Close the WinRT `GattDeviceService` and release it; does not control the link. Getters throw
+   * and characteristic discovery calls reject on this object afterwards.
+   */
   destroy(): void
 
   [Symbol.dispose](): void
 }
 
+/**
+ * Snapshot result of `service.getCharacteristicsAsync()` or
+ * `service.getCharacteristicsForUuidAsync()`, read once when the call completes. Cannot be
+ * constructed directly.
+ *
+ * A `status` other than `constants.gattCommunicationStatus.SUCCESS` resolves rather than
+ * rejecting; only a failed call rejects.
+ */
 export class GattCharacteristicsResult {
+  /** The outcome of the GATT call, one of `constants.gattCommunicationStatus`. */
   readonly status: number
+  /**
+   * The ATT error code from `constants.gattProtocolError` when `status` is `PROTOCOL_ERROR`, or
+   * `undefined` when nothing was refused.
+   */
   readonly protocolError: number | undefined
+  /** Frozen array of discovered characteristics. */
   readonly characteristics: readonly GattCharacteristic[]
 }
 
-export class GattCharacteristic {
+/**
+ * Event payload emitted by `GattCharacteristic`'s `'valueChanged'` event, copied when Windows
+ * delivers the value.
+ */
+export interface GattValueChanged {
+  /** The delivered value bytes. */
+  characteristicValue: Uint8Array
+  /** Delivery timestamp in milliseconds since the Unix epoch. */
+  timestamp: number
+}
+
+export interface GattCharacteristicEventMap extends EventMap {
+  /**
+   * Emitted when Windows delivers a value from the peripheral; values arrive in order, one at a
+   * time. A listener keeps the process alive until it is removed or `destroy()` is called.
+   *
+   * The local `'valueChanged'` listener and the Client Characteristic Configuration Descriptor are
+   * independent: a listener alone receives nothing, and removing the last listener does not write
+   * `NONE`.
+   */
+  valueChanged: [valueChanged: GattValueChanged]
+}
+
+/**
+ * A GATT characteristic on a remote service, as WinRT's `GattCharacteristic`. Obtained from
+ * `GattCharacteristicsResult.characteristics`; cannot be constructed directly.
+ *
+ * WinRT's characteristic is not closable: `destroy()` drops this object's `'valueChanged'`
+ * listeners and turns its `'valueChanged'` off for good, while the getters, reads, and writes keep
+ * working. After its `GattDeviceService` is destroyed its getters still read, while
+ * `readValueAsync()`, `writeValueWithResultAsync()`, and
+ * `writeClientCharacteristicConfigurationDescriptorWithResultAsync()` reject with
+ * `"The object has been closed"` (`0x80000013`).
+ */
+export class GattCharacteristic extends EventEmitter<GattCharacteristicEventMap> {
+  /** 128-bit UUID of the characteristic, lowercased. */
   readonly uuid: string
+  /** The attribute handle of the characteristic. */
   readonly attributeHandle: number
+  /**
+   * Bitmask of WinRT characteristic property flags; test them against
+   * `constants.characteristicProperties`.
+   */
   readonly characteristicProperties: number
 
+  /**
+   * Read the characteristic's value, resolving to a `GattReadResult`. `UNCACHED` reads from the
+   * peripheral; `CACHED`, or no `cacheMode`, may answer with the last value Windows has for it,
+   * read or notified.
+   *
+   * A peripheral's refusal is a result, not a rejection: `status` is `PROTOCOL_ERROR` and
+   * `protocolError` is the ATT error code, which `constants.gattProtocolError` names. Rejects on an
+   * invalid `cacheMode` or after its service is destroyed (`"The object has been closed"`).
+   * @param cacheMode - One of `constants.cacheMode`; omit to allow Windows' cached value.
+   */
   readValueAsync(cacheMode?: number): Promise<GattReadResult>
 
+  /**
+   * Write `value` to the characteristic, resolving to a `GattWriteResult`. Without `writeOption`
+   * the write went with response, measured on a characteristic that allows both.
+   *
+   * A write without response (`WRITE_WITHOUT_RESPONSE`) is not acknowledged by the peripheral:
+   * `SUCCESS` means Windows sent it (measured: `SUCCESS` with an `undefined` `protocolError` where
+   * the peripheral refuses writes), and a read right after it may reach the peripheral first.
+   *
+   * A peripheral's refusal is a result, not a rejection: `status` is `PROTOCOL_ERROR` and
+   * `protocolError` is the ATT error code, which `constants.gattProtocolError` names. Rejects if
+   * `value` is not a `Uint8Array` or exceeds 4 GiB, on an invalid `writeOption`, or after its
+   * service is destroyed (`"The object has been closed"`).
+   * @param value - Bytes to write, at most 4 GiB.
+   * @param writeOption - One of `constants.writeOption`.
+   */
   writeValueWithResultAsync(value: Uint8Array, writeOption?: number): Promise<GattWriteResult>
+
+  /**
+   * Write `value` to the characteristic's Client Characteristic Configuration Descriptor (CCCD),
+   * resolving to a `GattWriteResult`. The peripheral sends values only after the CCCD write
+   * (`NOTIFY` or `INDICATE`); writing `NONE` stops them.
+   *
+   * An active subscription kept the link up in our measurements. After a disconnect the
+   * characteristic is closed: discover it again and write the CCCD again.
+   *
+   * A status other than `SUCCESS` still resolves; only a failed call (an invalid `value`, a WinRT
+   * failure, or `"The object has been closed"` after its service is destroyed) rejects.
+   * @param value - One of `constants.clientCharacteristicConfigurationDescriptorValue`.
+   */
+  writeClientCharacteristicConfigurationDescriptorWithResultAsync(
+    value: number
+  ): Promise<GattWriteResult>
+
+  /**
+   * Drop this object's `'valueChanged'` listeners and turn its `'valueChanged'` off for good
+   * (discover the characteristic again to listen again). Writes nothing to the peripheral, and the
+   * getters, reads, and writes keep working.
+   */
+  destroy(): void
+
+  [Symbol.dispose](): void
 }
 
+/**
+ * Snapshot result of `characteristic.readValueAsync()`, read once when the call completes. Cannot
+ * be constructed directly.
+ *
+ * A peripheral's refusal is a result, not a rejection: `status` is `PROTOCOL_ERROR` and
+ * `protocolError` is the ATT error code, which `constants.gattProtocolError` names.
+ */
 export class GattReadResult {
+  /** The outcome of the read, one of `constants.gattCommunicationStatus`. */
   readonly status: number
+  /** Bytes read, or an empty `Uint8Array` when nothing was read. */
   readonly value: Uint8Array
+  /**
+   * The ATT error code from `constants.gattProtocolError` when `status` is `PROTOCOL_ERROR`, or
+   * `undefined` when nothing was refused.
+   */
   readonly protocolError: number | undefined
 }
 
+/**
+ * Snapshot result of `characteristic.writeValueWithResultAsync()` or
+ * `characteristic.writeClientCharacteristicConfigurationDescriptorWithResultAsync()`, read once
+ * when the call completes. Cannot be constructed directly.
+ *
+ * For `writeValueWithResultAsync()`, a peripheral's refusal is a result, not a rejection: `status`
+ * is `PROTOCOL_ERROR` and `protocolError` is the ATT error code, which
+ * `constants.gattProtocolError` names. On a write without response, `SUCCESS` only means Windows
+ * sent it.
+ */
 export class GattWriteResult {
+  /** The outcome of the write, one of `constants.gattCommunicationStatus`. */
   readonly status: number
+  /**
+   * The ATT error code from `constants.gattProtocolError` when `status` is `PROTOCOL_ERROR`, or
+   * `undefined` when nothing was refused.
+   */
   readonly protocolError: number | undefined
 }
 
+/**
+ * The identifier of a Bluetooth device, as WinRT's `BluetoothDeviceId`. Obtained from
+ * `device.bluetoothDeviceId`, `session.deviceId`, or `BluetoothDeviceId.fromId()`; cannot be
+ * constructed directly.
+ *
+ * Stays valid after the `BluetoothLEDevice` or `GattSession` it came from is destroyed; it has no
+ * `destroy()`.
+ */
 export class BluetoothDeviceId {
+  /**
+   * Create a `BluetoothDeviceId` from a Windows device interface identifier string.
+   * @param id - Windows device interface identifier string (such as `device.deviceId`).
+   * @throws if `id` is not a string, or if WinRT rejects `id` (`0x80070057`).
+   */
   static fromId(id: string): BluetoothDeviceId
 
+  /** The Windows device interface identifier string. */
   readonly id: string
+  /** Whether the identifier refers to a Bluetooth Classic device. */
   readonly isClassicDevice: boolean
+  /** Whether the identifier refers to a Bluetooth Low Energy device. */
   readonly isLowEnergyDevice: boolean
 }
 
+/** Event payload emitted by `GattSession`'s `'sessionStatusChanged'` event. */
 export interface GattSessionStatusChanged {
+  /** The new session status, one of `constants.sessionStatus`. */
   status: number
+  /** The Bluetooth error code, one of `constants.bluetoothError`. */
   error: number
 }
 
 export interface GattSessionEventMap extends EventMap {
+  /**
+   * Emitted when the session status changes. A listener keeps the process alive until it is
+   * removed or the session is destroyed.
+   */
   sessionStatusChanged: [event: GattSessionStatusChanged]
+  /**
+   * Emitted when `session.maxPduSize` changes. A listener keeps the process alive until it is
+   * removed or the session is destroyed.
+   */
   maxPduSizeChanged: []
 }
 
+/**
+ * A GATT session with a remote device, as WinRT's `GattSession`. Obtained from
+ * `GattSession.fromDeviceIdAsync()`; cannot be constructed directly.
+ *
+ * Session status and `maxPduSize` follow the link: a GATT operation (such as a discovery) brings it
+ * up. Each event keeps the process alive while it has listeners; remove them or `destroy()` the
+ * session when done. After `destroy()` the session's getters and setter throw.
+ */
 export class GattSession extends EventEmitter<GattSessionEventMap> {
+  /**
+   * Resolve a `GattSession` for `deviceId`, or `null` when Windows has no session for the id.
+   * Rejects with `TypeError` if `deviceId` is not a `BluetoothDeviceId`.
+   * @param deviceId - A `BluetoothDeviceId` from `device.bluetoothDeviceId` or
+   * `BluetoothDeviceId.fromId()`.
+   */
   static fromDeviceIdAsync(deviceId: BluetoothDeviceId): Promise<GattSession | null>
 
+  /**
+   * The `BluetoothDeviceId` of the session, returning the same object on every read (distinct from
+   * `device.bluetoothDeviceId`). Throws after `destroy()`, though an id read beforehand stays
+   * valid.
+   */
   readonly deviceId: BluetoothDeviceId
+  /** Whether Windows can maintain a connection for this session. Throws after `destroy()`. */
   readonly canMaintainConnection: boolean
+  /**
+   * WinRT's `MaintainConnection` property: asks Windows to keep the session's link, and does not
+   * connect on its own. Setting a non-boolean throws `TypeError` without changing the value;
+   * reading or setting throws after `destroy()`.
+   *
+   * Measured on Windows 11 with an iPad and a Windows 11 PC as peripherals:
+   * `maintainConnection = true` did not bring the link up, and the link still dropped while it was
+   * set (after about 9 s idle with the iPad, about 20 s with the PC).
+   */
   maintainConnection: boolean
+  /**
+   * The current session status, one of `constants.sessionStatus`, following the link. Throws after
+   * `destroy()`.
+   */
   readonly sessionStatus: number
+  /**
+   * The negotiated maximum ATT PDU size in bytes (at least `23`), following the link. Throws after
+   * `destroy()`.
+   */
   readonly maxPduSize: number
 
+  /**
+   * Close the underlying WinRT `GattSession` and remove `'sessionStatusChanged'` and
+   * `'maxPduSizeChanged'` listeners. Getters and setting `maintainConnection` throw afterwards.
+   */
   destroy(): void
 
   [Symbol.dispose](): void
 }
 
+/**
+ * Plain record representing a BLE Advertising Data (AD) section; WinRT's
+ * `BluetoothLEAdvertisementDataSection` class is not exposed.
+ */
 export interface BluetoothLEAdvertisementDataSection {
+  /** The AD section type (`0` to `255`), named in `constants.advertisementDataType`. */
   dataType: number
+  /** Section payload bytes (copied into a `Uint8Array`). */
   data: Uint8Array
 }
 
+/**
+ * Plain snapshot of an advertisement's payload delivered on `'received'`, copied on Windows'
+ * thread rather than wrapping a `BluetoothLEAdvertisement`.
+ */
 export interface BluetoothLEAdvertisementSnapshot {
+  /** Advertised local name, or `''` when the packet carries none. */
   localName: string
+  /** 128-bit advertised service UUIDs, lowercased, empty when the packet carries none. */
   serviceUuids: string[]
+  /** Bitmask of `constants.advertisementFlags`, or `0` when the packet carries none. */
   flags: number
+  /** Raw AD sections carried in the packet. */
   dataSections: BluetoothLEAdvertisementDataSection[]
 }
 
+/**
+ * Plain snapshot of a received advertisement packet emitted on `'received'`, copied on Windows'
+ * thread.
+ */
 export interface BluetoothLEAdvertisementReceived {
+  /** The Bluetooth address of the advertiser. */
   bluetoothAddress: bigint
+  /** The address type of the advertiser, one of `constants.addressType`. */
   bluetoothAddressType: number
+  /** Received signal strength (RSSI) in dBm. */
   rawSignalStrengthInDBm: number
+  /** Packet type, one of `constants.advertisementType`. */
   advertisementType: number
+  /** Arrival timestamp in milliseconds since the Unix epoch. */
   timestamp: number
+  /** Advertised transmit power level in dBm, or `undefined` when the packet carries none. */
   transmitPowerLevelInDBm: number | undefined
+  /** Whether the advertisement was sent anonymously. */
   isAnonymous: boolean
+  /** Whether the advertisement is connectable. */
   isConnectable: boolean
+  /** Whether the advertisement is scannable. */
   isScannable: boolean
+  /** Whether the advertisement is directed. */
   isDirected: boolean
+  /** Whether the advertisement is a scan response. */
   isScanResponse: boolean
+  /** Plain snapshot of the packet's advertisement, not a `BluetoothLEAdvertisement`. */
   advertisement: BluetoothLEAdvertisementSnapshot
 }
 
+/** WinRT enum, flag, AD data type, and ATT protocol error constants. */
 export * as constants from './lib/constants'
 
+/**
+ * Plain record representing a manufacturer-specific AD entry; WinRT's `BluetoothLEManufacturerData`
+ * class is not exposed.
+ */
 export interface BluetoothLEManufacturerData {
+  /** The 16-bit company identifier (`0` to `0xffff`). */
   readonly companyId: number
+  /** Manufacturer payload bytes, excluding the company id (copied on read and write). */
   readonly data: Uint8Array
 }
 
+/**
+ * Plain record matching bytes inside an AD section for
+ * `BluetoothLEAdvertisementFilter.bytePatterns`; WinRT's `BluetoothLEAdvertisementBytePattern`
+ * class is not exposed.
+ */
 export interface BluetoothLEAdvertisementBytePattern {
+  /** The AD section type (`0` to `255`), named in `constants.advertisementDataType`. */
   readonly dataType: number
+  /** Byte offset (`0` to `0x7fff`) into the section payload. */
   readonly offset: number
+  /** Bytes required at `offset` (copied on read and write). */
   readonly data: Uint8Array
 }
 
+/**
+ * A BLE advertisement, as WinRT's `BluetoothLEAdvertisement`.
+ *
+ * Unlike WinRT, its lists (`serviceUuids`, `manufacturerData`, `dataSections`) are not live
+ * `IVector`s and their entries are not WinRT objects: each list reads as a frozen array of frozen
+ * records (copying `Uint8Array` bytes), and you assign a new array to change it (if validation
+ * fails, the previous list is kept).
+ */
 export class BluetoothLEAdvertisement {
+  /** Create an empty `BluetoothLEAdvertisement`. */
   constructor()
 
+  /**
+   * The local name (`''` by default). In a watcher filter, matches advertised names starting with
+   * `localName`; `''` applies no name filter. Setting a non-string throws `TypeError`.
+   */
   localName: string
 
+  /**
+   * Bitmask of `constants.advertisementFlags` (`0` to `0xffffffff`). Reads `0` when the
+   * advertisement has none; setting `0` or `undefined` clears them. Setting anything else (such as
+   * `null` or an out-of-range number) throws `TypeError` or `RangeError`.
+   */
   get flags(): number
   set flags(flags: number | undefined)
 
+  /**
+   * Advertised 128-bit service UUIDs. Reads as a frozen array of lowercased UUID strings; assign an
+   * array of full 128-bit UUID strings to replace it.
+   */
   serviceUuids: readonly string[]
 
+  /**
+   * Manufacturer-specific data entries (`data` excludes the company id). Reads as a frozen array of
+   * frozen `{ companyId, data }` records; assign a new array to replace it.
+   */
   manufacturerData: readonly BluetoothLEManufacturerData[]
 
+  /**
+   * Raw AD data sections. Reads as a frozen array of frozen `{ dataType, data }` records; assign a
+   * new array to replace it.
+   */
   dataSections: readonly Readonly<BluetoothLEAdvertisementDataSection>[]
 
+  /**
+   * Return the manufacturer data entries matching `companyId` as a frozen array of frozen records.
+   * @param companyId - The 16-bit company identifier (`0` to `0xffff`).
+   * @throws if `companyId` is not an integer from `0` to `0xffff`.
+   */
   getManufacturerDataByCompanyId(companyId: number): readonly BluetoothLEManufacturerData[]
 
+  /**
+   * Return the AD data sections matching `dataType` as a frozen array of frozen records.
+   * @param dataType - The AD section type (`0` to `255`), named in
+   * `constants.advertisementDataType`.
+   * @throws if `dataType` is not an integer from `0` to `255`.
+   */
   getSectionsByType(dataType: number): readonly Readonly<BluetoothLEAdvertisementDataSection>[]
 }
 
+/**
+ * Filter criteria for `BluetoothLEAdvertisementWatcher`, as WinRT's
+ * `BluetoothLEAdvertisementFilter`. Windows drops every advertisement that does not match the
+ * watcher's filter before it reaches `'received'`.
+ *
+ * Measured on Windows 11:
+ * - Measured combinations are AND: several `serviceUuids`, several `bytePatterns`, and a
+ *   `localName` together with `flags`. Other combinations were not measured.
+ * - The filter applies to each packet, not to the device. A device's name often comes in a scan
+ *   response without its service UUIDs, so a UUID filter drops the name.
+ * - A byte pattern's `offset` plus its `data.byteLength` must be at most `29`; Windows checks it in
+ *   `watcher.start()`, which then throws.
+ */
 export class BluetoothLEAdvertisementFilter {
+  /** Create an empty `BluetoothLEAdvertisementFilter`. */
   constructor()
 
+  /**
+   * The `BluetoothLEAdvertisement` held by the filter (the same object on every read, not a copy).
+   * Assigning a non-`BluetoothLEAdvertisement` throws `TypeError`.
+   */
   advertisement: BluetoothLEAdvertisement
 
+  /**
+   * Byte-pattern rules matched against AD section payloads. Unlike WinRT, reads as a frozen array
+   * of frozen `{ dataType, offset, data }` records rather than a live `IVector`; assign a new array
+   * to change it.
+   */
   bytePatterns: readonly BluetoothLEAdvertisementBytePattern[]
 }
 
 export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
+  /**
+   * Emitted for each advertisement packet matching `advertisementFilter`, delivering a plain
+   * snapshot copied on Windows' thread rather than a `BluetoothLEAdvertisement`.
+   */
   received: [event: BluetoothLEAdvertisementReceived]
+  /**
+   * Emitted when WinRT stops the watcher (such as after `stop()`), carrying a
+   * `constants.bluetoothError` code. Not emitted when stopped by `destroy()`.
+   */
   stopped: [error: number]
 }
 
+/**
+ * A BLE advertisement scanner, as WinRT's `BluetoothLEAdvertisementWatcher`. Windows drops every
+ * advertisement that does not match `advertisementFilter` before it reaches `'received'`.
+ *
+ * While started, scanning keeps the process alive until `'stopped'` is delivered or `destroy()` is
+ * called.
+ */
 export class BluetoothLEAdvertisementWatcher extends EventEmitter<BluetoothLEAdvertisementWatcherEventMap> {
+  /**
+   * Create a new advertisement watcher in `CREATED` status with `PASSIVE` scanning mode.
+   * @param advertisementFilter - Filter for incoming advertisements; omit to use WinRT's default
+   * filter.
+   * @throws if `advertisementFilter` is given and is not a `BluetoothLEAdvertisementFilter`.
+   */
   constructor(advertisementFilter?: BluetoothLEAdvertisementFilter)
 
+  /**
+   * The current watcher status, one of `constants.advertisementWatcherStatus`. Still readable after
+   * `destroy()`.
+   */
   readonly status: number
 
+  /** The scanning mode, one of `constants.scanningMode` (`PASSIVE` by default). */
   scanningMode: number
 
+  /**
+   * The filter the watcher holds, not a copy: changing it changes the watcher's filter. Windows
+   * reads the filter when a scan starts, so a change takes effect at the next `start()`. Assigning
+   * a non-`BluetoothLEAdvertisementFilter` throws `TypeError` without changing the current filter.
+   */
   advertisementFilter: BluetoothLEAdvertisementFilter
 
+  /**
+   * Start scanning for advertisements. Keeps the process alive until `'stopped'` is delivered or
+   * `destroy()` is called.
+   * @throws if the watcher is destroyed, if it is stopping or `'stopped'` has not been delivered
+   * yet, or if WinRT rejects starting (measured on Windows 11: including when a byte pattern's
+   * `offset` plus `data.byteLength` exceeds `29`).
+   */
   start(): void
 
+  /**
+   * Request stopping an active scan; `'stopped'` is emitted once scanning has stopped. Does nothing
+   * after `destroy()`.
+   */
   stop(): void
 
+  /**
+   * Stop any active scan without emitting `'stopped'`, release native event channels so the process
+   * can exit, and remove `'received'` and `'stopped'` listeners. `start()` throws afterwards, while
+   * `status` still reads.
+   */
   destroy(): void
 
   [Symbol.dispose](): void
