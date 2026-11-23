@@ -36,7 +36,7 @@ export const cacheMode: {
 
 /**
  * WinRT's `GattCharacteristicProperties` (flags), the `characteristicProperties` bitmask of
- * `GattCharacteristic`.
+ * `GattCharacteristic`, `GattLocalCharacteristic`, and `GattLocalCharacteristicParameters`.
  */
 export const characteristicProperties: {
   readonly NONE: number
@@ -68,6 +68,17 @@ export const clientCharacteristicConfigurationDescriptorValue: {
   readonly NONE: number
   readonly NOTIFY: number
   readonly INDICATE: number
+}
+
+/**
+ * WinRT's `GattProtectionLevel`, the `readProtectionLevel` and `writeProtectionLevel` of
+ * `GattLocalCharacteristic` and `GattLocalCharacteristicParameters`.
+ */
+export const protectionLevel: {
+  readonly PLAIN: number
+  readonly AUTHENTICATION_REQUIRED: number
+  readonly ENCRYPTION_REQUIRED: number
+  readonly ENCRYPTION_AND_AUTHENTICATION_REQUIRED: number
 }
 
 /**
@@ -104,8 +115,9 @@ export const sessionStatus: {
 }
 
 /**
- * WinRT's `BluetoothError`, the `error` of `GattSession`'s `'sessionStatusChanged'` and of
- * `BluetoothLEAdvertisementWatcher`'s `'stopped'`.
+ * WinRT's `BluetoothError`, the `error` of `GattSession`'s `'sessionStatusChanged'`,
+ * `BluetoothLEAdvertisementWatcher`'s `'stopped'`, `GattServiceProviderResult`, and
+ * `GattLocalCharacteristicResult`.
  */
 export const bluetoothError: {
   readonly SUCCESS: number
