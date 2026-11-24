@@ -1675,16 +1675,13 @@ bare_bluetooth_win32_service_provider_result__to_js(js_env_t *env, GattServicePr
 
   auto provider = handle.ServiceProvider();
 
-  js_value_t *provider_value;
+  std::optional<js_external_t<bare_bluetooth_win32_service_provider_t>> provider_value;
   if (provider) {
     js_external_t<bare_bluetooth_win32_service_provider_t> wrapper;
     err = js_create_external<bare_bluetooth_win32_service_provider__on_wrapper_finalize>(env, new bare_bluetooth_win32_service_provider_t{provider}, wrapper);
     assert(err == 0);
 
-    provider_value = static_cast<js_value_t *>(wrapper);
-  } else {
-    err = js_get_null(env, &provider_value);
-    assert(err == 0);
+    provider_value = wrapper;
   }
 
   js_object_t result;
@@ -1692,7 +1689,7 @@ bare_bluetooth_win32_service_provider_result__to_js(js_env_t *env, GattServicePr
     env,
     result,
     js_property_t("error", int32_t(handle.Error())),
-    js_property_t("serviceProvider", js_handle_t(provider_value))
+    js_property_t("serviceProvider", provider_value)
   );
   assert(err == 0);
 
@@ -1785,24 +1782,19 @@ bare_bluetooth_win32_local_service_get_characteristics(js_env_t *env, js_receive
 
 static js_object_t
 bare_bluetooth_win32_local_characteristic_result__to_js(js_env_t *env, GattLocalCharacteristicResult const &handle) {
-  int err;
-
   auto characteristic = handle.Characteristic();
 
-  js_value_t *characteristic_value;
+  std::optional<js_external_t<bare_bluetooth_win32_local_characteristic_t>> characteristic_value;
   if (characteristic) {
-    characteristic_value = static_cast<js_value_t *>(bare_bluetooth_win32_local_characteristic__to_js(env, characteristic));
-  } else {
-    err = js_get_null(env, &characteristic_value);
-    assert(err == 0);
+    characteristic_value = bare_bluetooth_win32_local_characteristic__to_js(env, characteristic);
   }
 
   js_object_t result;
-  err = js_create_object(
+  int err = js_create_object(
     env,
     result,
     js_property_t("error", int32_t(handle.Error())),
-    js_property_t("characteristic", js_handle_t(characteristic_value))
+    js_property_t("characteristic", characteristic_value)
   );
   assert(err == 0);
 

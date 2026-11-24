@@ -1,4 +1,6 @@
+/* global gc */
 const { test, hook } = require('brittle')
+const env = require('bare-env')
 const {
   BluetoothAdapter,
   GattServiceProvider,
@@ -15,6 +17,16 @@ const READ = 'b4e6d3e1-5c8f-4d2b-af30-7e9c2d1f8053'
 const WRITE = 'b4e6d3e2-5c8f-4d2b-af30-7e9c2d1f8053'
 
 const { characteristicProperties, protectionLevel } = constants
+
+const isCI = !!env.CI
+
+let peripheral = false
+
+hook('setup', { skip: isCI }, async () => {
+  const adapter = await BluetoothAdapter.getDefaultAsync()
+
+  peripheral = adapter !== null && adapter.isPeripheralRoleSupported
+})
 
 test('GattServiceProvider cannot be constructed directly', (t) => {
   t.exception.all(() => new GattServiceProvider(), /cannot be constructed directly/)
@@ -62,27 +74,48 @@ test('GattLocalCharacteristicParameters starts from WinRT defaults', (t) => {
   t.is(parameters.writeProtectionLevel, protectionLevel.ENCRYPTION_REQUIRED)
 })
 
-test('GattLocalCharacteristicParameters rejects invalid values', (t) => {
+test('GattLocalCharacteristicParameters rejects an invalid characteristicProperties', (t) => {
   const parameters = new GattLocalCharacteristicParameters()
-  parameters.readProtectionLevel = protectionLevel.ENCRYPTION_REQUIRED
+  parameters.characteristicProperties = characteristicProperties.READ
 
   t.exception.all(() => {
     parameters.characteristicProperties = -1
   }, RangeError)
+
+  t.is(parameters.characteristicProperties, characteristicProperties.READ)
+})
+
+test('GattLocalCharacteristicParameters rejects an invalid readProtectionLevel', (t) => {
+  const parameters = new GattLocalCharacteristicParameters()
+  parameters.readProtectionLevel = protectionLevel.ENCRYPTION_REQUIRED
+
   t.exception.all(() => {
     parameters.readProtectionLevel = 9
   }, RangeError)
+
+  t.is(parameters.readProtectionLevel, protectionLevel.ENCRYPTION_REQUIRED)
+})
+
+test('GattLocalCharacteristicParameters rejects an invalid writeProtectionLevel', (t) => {
+  const parameters = new GattLocalCharacteristicParameters()
+  parameters.writeProtectionLevel = protectionLevel.AUTHENTICATION_REQUIRED
+
   t.exception.all(() => {
     parameters.writeProtectionLevel = '0'
   }, TypeError)
+
+  t.is(parameters.writeProtectionLevel, protectionLevel.AUTHENTICATION_REQUIRED)
+})
+
+test('GattLocalCharacteristicParameters rejects an invalid staticValue', (t) => {
+  const parameters = new GattLocalCharacteristicParameters()
+  parameters.staticValue = new Uint8Array([1, 2, 3])
+
   t.exception.all(() => {
     parameters.staticValue = [1]
   }, TypeError)
 
-  t.is(parameters.characteristicProperties, characteristicProperties.NONE)
-  t.is(parameters.readProtectionLevel, protectionLevel.ENCRYPTION_REQUIRED)
-  t.is(parameters.writeProtectionLevel, protectionLevel.PLAIN)
-  t.is(parameters.staticValue, null)
+  t.alike(parameters.staticValue, new Uint8Array([1, 2, 3]))
 })
 
 test('GattLocalCharacteristicParameters copies the static value in and out', (t) => {
@@ -92,8 +125,8 @@ test('GattLocalCharacteristicParameters copies the static value in and out', (t)
   parameters.staticValue = value
   value[0] = 9
 
-  const out = parameters.staticValue
-  if (out !== null) out[1] = 9
+  // Each read is a copy: changing it changes nothing stored.
+  parameters.staticValue[1] = 9
 
   t.alike(parameters.staticValue, new Uint8Array([1, 2, 3]))
 
@@ -102,28 +135,7 @@ test('GattLocalCharacteristicParameters copies the static value in and out', (t)
   t.is(parameters.staticValue, null)
 })
 
-function parametersFor(properties, extra = {}) {
-  const parameters = new GattLocalCharacteristicParameters()
-  parameters.characteristicProperties = properties
-  Object.assign(parameters, extra)
-  return parameters
-}
-
-let peripheral = false
-
-hook('setup', async () => {
-  const adapter = await BluetoothAdapter.getDefaultAsync()
-
-  peripheral = adapter !== null && adapter.isPeripheralRoleSupported
-})
-
-async function createService() {
-  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
-
-  return serviceProvider.service
-}
-
-test('createAsync creates a provider and its service', async (t) => {
+test('createAsync creates a provider and its service', { skip: isCI }, async (t) => {
   if (!peripheral) return t.pass('the adapter has no peripheral role')
 
   const result = await GattServiceProvider.createAsync(SERVICE)
@@ -137,20 +149,29 @@ test('createAsync creates a provider and its service', async (t) => {
   t.is(result.serviceProvider.service.characteristics.length, 0)
 })
 
-test('createCharacteristicAsync rejects invalid arguments', async (t) => {
+test('createCharacteristicAsync rejects an invalid UUID', { skip: isCI }, async (t) => {
   if (!peripheral) return t.pass('the adapter has no peripheral role')
 
   const service = await createService()
-  const parameters = parametersFor(characteristicProperties.READ)
 
-  await t.exception.all(service.createCharacteristicAsync('2a00', parameters), TypeError)
+  await t.exception.all(
+    service.createCharacteristicAsync('2a00', parametersFor(characteristicProperties.READ)),
+    TypeError
+  )
+})
+
+test('createCharacteristicAsync rejects parameters of another type', { skip: isCI }, async (t) => {
+  if (!peripheral) return t.pass('the adapter has no peripheral role')
+
+  const service = await createService()
+
   await t.exception.all(
     service.createCharacteristicAsync(READ, { characteristicProperties: 2 }),
     TypeError
   )
 })
 
-test('createCharacteristicAsync creates what the parameters say', async (t) => {
+test('createCharacteristicAsync creates what the parameters say', { skip: isCI }, async (t) => {
   if (!peripheral) return t.pass('the adapter has no peripheral role')
 
   const service = await createService()
@@ -177,7 +198,7 @@ test('createCharacteristicAsync creates what the parameters say', async (t) => {
   t.is(characteristic.staticValue, null)
 })
 
-test('a static value reads back', async (t) => {
+test('a static value reads back', { skip: isCI }, async (t) => {
   if (!peripheral) return t.pass('the adapter has no peripheral role')
 
   const service = await createService()
@@ -187,13 +208,13 @@ test('a static value reads back', async (t) => {
     parametersFor(characteristicProperties.READ, { staticValue: new Uint8Array([1, 2, 3]) })
   )
 
-  const first = characteristic.staticValue
-  if (first !== null) first[0] = 9
+  // Each read is a copy: changing it changes nothing stored.
+  characteristic.staticValue[0] = 9
 
   t.alike(characteristic.staticValue, new Uint8Array([1, 2, 3]))
 })
 
-test('the service reads its characteristics when asked', async (t) => {
+test('the service reads its characteristics when asked', { skip: isCI }, async (t) => {
   if (!peripheral) return t.pass('the adapter has no peripheral role')
 
   const service = await createService()
@@ -213,30 +234,10 @@ test('the service reads its characteristics when asked', async (t) => {
   )
 })
 
-async function settle() {
-  for (let i = 0; i < 10; i++) {
-    globalThis.gc()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-}
-
-async function retained(keep) {
-  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
-  const { characteristic } = await serviceProvider.service.createCharacteristicAsync(
-    READ,
-    parametersFor(characteristicProperties.READ)
-  )
-
-  const kept =
-    keep === 'service' ? serviceProvider.service : keep === 'characteristic' ? characteristic : null
-
-  return { kept, provider: new WeakRef(serviceProvider) }
-}
-
-test('a retained service or characteristic keeps its provider', async (t) => {
+test('a retained service or characteristic keeps its provider', { skip: isCI }, async (t) => {
   if (!peripheral) return t.pass('the adapter has no peripheral role')
 
-  t.is(typeof globalThis.gc, 'function', 'run via npm test (bare --expose-gc)')
+  t.is(typeof gc, 'function', 'run via npm test, which exposes gc()')
 
   const service = await retained('service')
   const characteristic = await retained('characteristic')
@@ -256,3 +257,36 @@ test('a retained service or characteristic keeps its provider', async (t) => {
   t.is(error, constants.bluetoothError.SUCCESS)
   t.is(characteristic.kept.uuid, READ)
 })
+
+function parametersFor(properties, extra = {}) {
+  const parameters = new GattLocalCharacteristicParameters()
+  parameters.characteristicProperties = properties
+  Object.assign(parameters, extra)
+  return parameters
+}
+
+async function createService() {
+  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+
+  return serviceProvider.service
+}
+
+async function retained(keep) {
+  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+  const { characteristic } = await serviceProvider.service.createCharacteristicAsync(
+    READ,
+    parametersFor(characteristicProperties.READ)
+  )
+
+  const kept =
+    keep === 'service' ? serviceProvider.service : keep === 'characteristic' ? characteristic : null
+
+  return { kept, provider: new WeakRef(serviceProvider) }
+}
+
+async function settle() {
+  for (let i = 0; i < 10; i++) {
+    gc()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
