@@ -20,12 +20,10 @@ const { characteristicProperties, protectionLevel } = constants
 
 const isCI = !!env.CI
 
-let peripheral = false
-
-hook('setup', { skip: isCI }, async () => {
+hook('setup', { skip: isCI }, async (t) => {
   const adapter = await BluetoothAdapter.getDefaultAsync()
 
-  peripheral = adapter !== null && adapter.isPeripheralRoleSupported
+  t.ok(adapter !== null && adapter.isPeripheralRoleSupported, 'the adapter has the peripheral role')
 })
 
 test('GattServiceProvider cannot be constructed directly', (t) => {
@@ -136,8 +134,6 @@ test('GattLocalCharacteristicParameters copies the static value in and out', (t)
 })
 
 test('createAsync creates a provider and its service', { skip: isCI }, async (t) => {
-  if (!peripheral) return t.pass('the adapter has no peripheral role')
-
   const result = await GattServiceProvider.createAsync(SERVICE)
 
   t.ok(result instanceof GattServiceProviderResult)
@@ -150,8 +146,6 @@ test('createAsync creates a provider and its service', { skip: isCI }, async (t)
 })
 
 test('createCharacteristicAsync rejects an invalid UUID', { skip: isCI }, async (t) => {
-  if (!peripheral) return t.pass('the adapter has no peripheral role')
-
   const service = await createService()
 
   await t.exception.all(
@@ -161,8 +155,6 @@ test('createCharacteristicAsync rejects an invalid UUID', { skip: isCI }, async 
 })
 
 test('createCharacteristicAsync rejects parameters of another type', { skip: isCI }, async (t) => {
-  if (!peripheral) return t.pass('the adapter has no peripheral role')
-
   const service = await createService()
 
   await t.exception.all(
@@ -172,8 +164,6 @@ test('createCharacteristicAsync rejects parameters of another type', { skip: isC
 })
 
 test('createCharacteristicAsync creates what the parameters say', { skip: isCI }, async (t) => {
-  if (!peripheral) return t.pass('the adapter has no peripheral role')
-
   const service = await createService()
 
   const result = await service.createCharacteristicAsync(
@@ -199,8 +189,6 @@ test('createCharacteristicAsync creates what the parameters say', { skip: isCI }
 })
 
 test('a static value reads back', { skip: isCI }, async (t) => {
-  if (!peripheral) return t.pass('the adapter has no peripheral role')
-
   const service = await createService()
 
   const { characteristic } = await service.createCharacteristicAsync(
@@ -215,8 +203,6 @@ test('a static value reads back', { skip: isCI }, async (t) => {
 })
 
 test('the service reads its characteristics when asked', { skip: isCI }, async (t) => {
-  if (!peripheral) return t.pass('the adapter has no peripheral role')
-
   const service = await createService()
   const before = service.characteristics
 
@@ -235,8 +221,6 @@ test('the service reads its characteristics when asked', { skip: isCI }, async (
 })
 
 test('a retained service or characteristic keeps its provider', { skip: isCI }, async (t) => {
-  if (!peripheral) return t.pass('the adapter has no peripheral role')
-
   t.is(typeof gc, 'function', 'run via npm test, which exposes gc()')
 
   const service = await retained('service')
