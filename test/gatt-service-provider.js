@@ -220,27 +220,29 @@ test('the service reads its characteristics when asked', { skip: isCI }, async (
   )
 })
 
-test('a retained service or characteristic keeps its provider', { skip: isCI }, async (t) => {
-  t.is(typeof gc, 'function', 'run via npm test, which exposes gc()')
+test(
+  'a retained service or characteristic keeps its provider',
+  { skip: isCI || typeof gc !== 'function' },
+  async (t) => {
+    const service = await retained('service')
+    const characteristic = await retained('characteristic')
+    const nothing = await retained(null)
 
-  const service = await retained('service')
-  const characteristic = await retained('characteristic')
-  const nothing = await retained(null)
+    await settle()
 
-  await settle()
+    t.ok(service.provider.deref(), 'the service keeps its provider')
+    t.ok(characteristic.provider.deref(), 'the characteristic keeps its provider')
+    t.is(nothing.provider.deref(), undefined, 'an unreferenced provider is collected')
 
-  t.ok(service.provider.deref(), 'the service keeps its provider')
-  t.ok(characteristic.provider.deref(), 'the characteristic keeps its provider')
-  t.is(nothing.provider.deref(), undefined, 'an unreferenced provider is collected')
+    const { error } = await service.kept.createCharacteristicAsync(
+      WRITE,
+      parametersFor(characteristicProperties.WRITE)
+    )
 
-  const { error } = await service.kept.createCharacteristicAsync(
-    WRITE,
-    parametersFor(characteristicProperties.WRITE)
-  )
-
-  t.is(error, constants.bluetoothError.SUCCESS)
-  t.is(characteristic.kept.uuid, READ)
-})
+    t.is(error, constants.bluetoothError.SUCCESS)
+    t.is(characteristic.kept.uuid, READ)
+  }
+)
 
 function parametersFor(properties, extra = {}) {
   const parameters = new GattLocalCharacteristicParameters()

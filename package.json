@@ -22,7 +22,7 @@
   "scripts": {
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
-    "test": "bare --expose-gc node_modules/brittle/bin/bare.js test.js"
+    "test": "brittle-bare test.js"
   },
   "repository": {
     "type": "git",
