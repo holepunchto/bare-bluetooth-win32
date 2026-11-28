@@ -82,6 +82,18 @@ export const protectionLevel: {
 }
 
 /**
+ * WinRT's `GattServiceProviderAdvertisementStatus`, the `advertisementStatus` of
+ * `GattServiceProvider` and the `status` of `'advertisementStatusChanged'`.
+ */
+export const advertisementStatus: {
+  readonly CREATED: number
+  readonly STOPPED: number
+  readonly STARTED: number
+  readonly ABORTED: number
+  readonly STARTED_WITHOUT_ALL_ADVERTISEMENT_DATA: number
+}
+
+/**
  * WinRT's `GattProtocolError` (the ATT error codes), the `protocolError` of a GATT result when
  * `status` is `gattCommunicationStatus.PROTOCOL_ERROR`.
  */
@@ -116,8 +128,8 @@ export const sessionStatus: {
 
 /**
  * WinRT's `BluetoothError`, the `error` of `GattSession`'s `'sessionStatusChanged'`,
- * `BluetoothLEAdvertisementWatcher`'s `'stopped'`, `GattServiceProviderResult`, and
- * `GattLocalCharacteristicResult`.
+ * `BluetoothLEAdvertisementWatcher`'s `'stopped'`, `GattServiceProvider`'s
+ * `'advertisementStatusChanged'`, `GattServiceProviderResult`, and `GattLocalCharacteristicResult`.
  */
 export const bluetoothError: {
   readonly SUCCESS: number

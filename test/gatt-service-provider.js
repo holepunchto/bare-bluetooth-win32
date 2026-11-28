@@ -1,10 +1,12 @@
 /* global gc */
 const { test, hook } = require('brittle')
 const env = require('bare-env')
+const Thread = require('bare-thread')
 const {
   BluetoothAdapter,
   GattServiceProvider,
   GattServiceProviderResult,
+  GattServiceProviderAdvertisingParameters,
   GattLocalService,
   GattLocalCharacteristicParameters,
   GattLocalCharacteristic,
@@ -16,7 +18,7 @@ const SERVICE = 'b4e6d3e0-5c8f-4d2b-af30-7e9c2d1f8053'
 const READ = 'b4e6d3e1-5c8f-4d2b-af30-7e9c2d1f8053'
 const WRITE = 'b4e6d3e2-5c8f-4d2b-af30-7e9c2d1f8053'
 
-const { characteristicProperties, protectionLevel } = constants
+const { advertisementStatus, characteristicProperties, protectionLevel } = constants
 
 const isCI = !!env.CI
 
@@ -244,6 +246,205 @@ test(
   }
 )
 
+test('GattServiceProviderAdvertisingParameters starts from WinRT defaults', (t) => {
+  const parameters = new GattServiceProviderAdvertisingParameters()
+
+  t.is(parameters.isConnectable, false)
+  t.is(parameters.isDiscoverable, false)
+  t.is(parameters.serviceData, null)
+
+  parameters.isConnectable = true
+
+  t.is(parameters.isConnectable, true)
+  t.is(parameters.isDiscoverable, false)
+
+  parameters.isDiscoverable = true
+
+  t.is(parameters.isDiscoverable, true)
+})
+
+test('GattServiceProviderAdvertisingParameters rejects an invalid isConnectable', (t) => {
+  const parameters = new GattServiceProviderAdvertisingParameters()
+  parameters.isConnectable = true
+
+  t.exception.all(() => {
+    parameters.isConnectable = 1
+  }, TypeError)
+
+  t.is(parameters.isConnectable, true)
+})
+
+test('GattServiceProviderAdvertisingParameters rejects an invalid isDiscoverable', (t) => {
+  const parameters = new GattServiceProviderAdvertisingParameters()
+  parameters.isDiscoverable = true
+
+  t.exception.all(() => {
+    parameters.isDiscoverable = 'yes'
+  }, TypeError)
+
+  t.is(parameters.isDiscoverable, true)
+})
+
+test('GattServiceProviderAdvertisingParameters rejects an invalid serviceData', (t) => {
+  const parameters = new GattServiceProviderAdvertisingParameters()
+  parameters.serviceData = new Uint8Array([0xab, 0xcd])
+
+  t.exception.all(() => {
+    parameters.serviceData = [1]
+  }, TypeError)
+
+  t.alike(parameters.serviceData, new Uint8Array([0xab, 0xcd]))
+})
+
+test('GattServiceProviderAdvertisingParameters copies the service data in and out', (t) => {
+  const parameters = new GattServiceProviderAdvertisingParameters()
+  const data = new Uint8Array([0xab, 0xcd])
+
+  parameters.serviceData = data
+  data[0] = 0
+
+  // Each read is a copy: changing it changes nothing stored.
+  parameters.serviceData[1] = 0
+
+  t.alike(parameters.serviceData, new Uint8Array([0xab, 0xcd]))
+
+  parameters.serviceData = null
+
+  t.is(parameters.serviceData, null)
+})
+
+test('startAdvertising rejects invalid parameters', { skip: isCI }, async (t) => {
+  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+  t.teardown(() => serviceProvider.destroy())
+
+  t.exception.all(() => serviceProvider.startAdvertising({ isConnectable: true }), TypeError)
+})
+
+test('advertising starts, with the status event', { skip: isCI }, async (t) => {
+  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+  t.teardown(() => serviceProvider.destroy())
+
+  const running = new Promise((resolve) => {
+    serviceProvider.on('advertisementStatusChanged', (changed) => {
+      if (isRunning(changed.status)) resolve(changed)
+    })
+  })
+
+  serviceProvider.startAdvertising(advertisingParameters())
+
+  const changed = await within(running, 5000)
+
+  t.ok(changed, 'a running status within 5 s')
+  t.is(changed?.error, constants.bluetoothError.SUCCESS)
+  t.ok(isRunning(serviceProvider.advertisementStatus))
+
+  serviceProvider.stopAdvertising()
+})
+
+test('starting twice, or stopping when not started, throws', { skip: isCI }, async (t) => {
+  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+  t.teardown(() => serviceProvider.destroy())
+
+  t.exception(() => serviceProvider.stopAdvertising(), /\(0x8000000E\)$/)
+
+  serviceProvider.startAdvertising(advertisingParameters())
+
+  t.exception(() => serviceProvider.startAdvertising(advertisingParameters()), /\(0x8000000E\)$/)
+
+  serviceProvider.stopAdvertising()
+})
+
+test(
+  'without parameters, startAdvertising uses the overload without them',
+  { skip: isCI },
+  async (t) => {
+    const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+    t.teardown(() => serviceProvider.destroy())
+
+    serviceProvider.startAdvertising()
+
+    t.exception(() => serviceProvider.startAdvertising(), /\(0x8000000E\)$/)
+
+    serviceProvider.stopAdvertising()
+  }
+)
+
+test('advertising starts again after a stop', { skip: isCI }, async (t) => {
+  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+  t.teardown(() => serviceProvider.destroy())
+
+  serviceProvider.startAdvertising(advertisingParameters())
+  serviceProvider.stopAdvertising()
+  serviceProvider.startAdvertising(advertisingParameters())
+
+  t.exception(() => serviceProvider.startAdvertising(advertisingParameters()), /\(0x8000000E\)$/)
+
+  serviceProvider.stopAdvertising()
+})
+
+test(
+  'destroy drops the listeners, and the provider rejects starting again',
+  { skip: isCI },
+  async (t) => {
+    const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+
+    serviceProvider.startAdvertising(advertisingParameters())
+    serviceProvider.on('advertisementStatusChanged', () => {})
+
+    serviceProvider.destroy()
+    serviceProvider.destroy()
+    serviceProvider[Symbol.dispose]()
+
+    t.is(serviceProvider.listenerCount('advertisementStatusChanged'), 0)
+    t.exception(() => serviceProvider.startAdvertising(), /GattServiceProvider is destroyed/)
+    t.exception(() => serviceProvider.stopAdvertising(), /GattServiceProvider is destroyed/)
+    t.ok(serviceProvider.service instanceof GattLocalService)
+  }
+)
+
+test('advertising keeps its thread alive', { skip: isCI }, async (t) => {
+  const { started, exitedOnItsOwn } = await runAdvertisingThread(0, 3000)
+
+  t.ok(started, 'start returned')
+  t.absent(exitedOnItsOwn, 'still alive after 3 s')
+})
+
+test('stopping advertising lets its thread exit', { skip: isCI }, async (t) => {
+  const { started, exitedOnItsOwn } = await runAdvertisingThread(1, 15000)
+
+  t.ok(started, 'start returned')
+  t.ok(exitedOnItsOwn, 'exited on its own')
+})
+
+test(
+  'a failing second start takes no second hold: one stop lets the thread exit',
+  { skip: isCI },
+  async (t) => {
+    const { started, exitedOnItsOwn } = await runAdvertisingThread(4, 15000)
+
+    t.ok(started, 'start returned')
+    t.ok(exitedOnItsOwn, 'exited on its own')
+  }
+)
+
+test(
+  "a collected provider's finalizer lets its thread exit",
+  { skip: isCI || typeof gc !== 'function' },
+  async (t) => {
+    const { started, exitedOnItsOwn } = await runAdvertisingThread(3, 15000)
+
+    t.ok(started, 'start returned')
+    t.ok(exitedOnItsOwn, 'exited on its own')
+  }
+)
+
+test('destroying the provider lets its thread exit', { skip: isCI }, async (t) => {
+  const { started, exitedOnItsOwn } = await runAdvertisingThread(2, 15000)
+
+  t.ok(started, 'start returned')
+  t.ok(exitedOnItsOwn, 'exited on its own')
+})
+
 function parametersFor(properties, extra = {}) {
   const parameters = new GattLocalCharacteristicParameters()
   parameters.characteristicProperties = properties
@@ -275,4 +476,52 @@ async function settle() {
     gc()
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
+}
+
+function advertisingParameters() {
+  const parameters = new GattServiceProviderAdvertisingParameters()
+  parameters.isConnectable = true
+  parameters.isDiscoverable = true
+  return parameters
+}
+
+function isRunning(status) {
+  return (
+    status === advertisementStatus.STARTED ||
+    status === advertisementStatus.STARTED_WITHOUT_ALL_ADVERTISEMENT_DATA
+  )
+}
+
+function within(promise, ms) {
+  let timer
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(resolve, ms, null)
+  })
+
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function runAdvertisingThread(then, ms) {
+  const state = new Int32Array(new SharedArrayBuffer(12))
+  Atomics.store(state, 1, then)
+
+  const thread = new Thread(require.resolve('./fixtures/service-provider-advertising.js'), {
+    data: state.buffer
+  })
+
+  const deadline = Date.now() + ms
+
+  while (Atomics.load(state, 0) === 0 && Date.now() < deadline) await sleep(100)
+
+  const exitedOnItsOwn = Atomics.load(state, 0) === 1
+
+  if (!exitedOnItsOwn) thread.terminate()
+
+  thread.join()
+
+  return { started: Atomics.load(state, 2) === 1, exitedOnItsOwn }
 }
