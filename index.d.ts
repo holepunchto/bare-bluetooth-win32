@@ -356,6 +356,159 @@ export class GattWriteResult {
 }
 
 /**
+ * A local GATT service provider, as WinRT's `GattServiceProvider`. Obtained from
+ * `GattServiceProvider.createAsync()`; cannot be constructed directly.
+ *
+ * The adapter must support the peripheral role (`BluetoothAdapter.isPeripheralRoleSupported`);
+ * creating a provider works from a plain `bare` process, with no Windows app package needed.
+ */
+export class GattServiceProvider {
+  private constructor()
+
+  /**
+   * Create a `GattServiceProvider` for `serviceUuid`, resolving to a `GattServiceProviderResult`.
+   * An `error` other than `SUCCESS` still resolves; only a failed call (an invalid `serviceUuid` or
+   * a WinRT failure) rejects.
+   *
+   * Measured on Windows 11: two providers with the same service UUID are accepted.
+   * @param serviceUuid - Full 128-bit service UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`).
+   */
+  static createAsync(serviceUuid: string): Promise<GattServiceProviderResult>
+
+  /**
+   * The local GATT service of this provider, returning the same `GattLocalService` on every read.
+   */
+  readonly service: GattLocalService
+}
+
+/**
+ * Snapshot result of `GattServiceProvider.createAsync()`, read once when the call completes. Cannot
+ * be constructed directly.
+ *
+ * An `error` other than `constants.bluetoothError.SUCCESS` resolves rather than rejecting; only a
+ * failed call rejects.
+ */
+export class GattServiceProviderResult {
+  private constructor()
+
+  /** The outcome of creating the provider, one of `constants.bluetoothError`. */
+  readonly error: number
+  /** The created `GattServiceProvider`, or `null` when none was created. */
+  readonly serviceProvider: GattServiceProvider | null
+}
+
+/**
+ * Parameters for creating a `GattLocalCharacteristic`, as WinRT's
+ * `GattLocalCharacteristicParameters`.
+ *
+ * Starts from WinRT's defaults: `NONE` for `characteristicProperties`, `PLAIN` for
+ * `readProtectionLevel` and `writeProtectionLevel`, and `null` for `staticValue`.
+ */
+export class GattLocalCharacteristicParameters {
+  /** Create a `GattLocalCharacteristicParameters` with WinRT's default values. */
+  constructor()
+
+  /**
+   * Bitmask of `constants.characteristicProperties` (`0` to `0xffffffff`; `NONE` by default).
+   * Setting a non-integer or out-of-range value throws `TypeError` or `RangeError` without changing
+   * the value.
+   */
+  characteristicProperties: number
+  /**
+   * Read protection level, one of `constants.protectionLevel` (`PLAIN` by default). Setting an
+   * invalid value throws `TypeError` or `RangeError` without changing the value.
+   */
+  readProtectionLevel: number
+  /**
+   * Write protection level, one of `constants.protectionLevel` (`PLAIN` by default). Setting an
+   * invalid value throws `TypeError` or `RangeError` without changing the value.
+   */
+  writeProtectionLevel: number
+  /**
+   * Static value for the characteristic (`null` by default), copied in when set and out when read;
+   * setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of at most 4 GiB
+   * throws `TypeError` or `RangeError` without changing the value.
+   */
+  staticValue: Uint8Array | null
+}
+
+/**
+ * A local GATT service of a `GattServiceProvider`, as WinRT's `GattLocalService`. Obtained from
+ * `serviceProvider.service`; cannot be constructed directly.
+ *
+ * A service keeps its `GattServiceProvider` alive.
+ */
+export class GattLocalService {
+  private constructor()
+
+  /** 128-bit UUID of the service, lowercased. */
+  readonly uuid: string
+  /** Characteristics created on this service, read when asked as a frozen array. */
+  readonly characteristics: readonly GattLocalCharacteristic[]
+
+  /**
+   * Create a characteristic with `uuid` and `parameters` on this service, resolving to a
+   * `GattLocalCharacteristicResult`. An `error` other than `SUCCESS` still resolves; only a failed
+   * call (an invalid `uuid`, a `parameters` that is not a `GattLocalCharacteristicParameters`, or a
+   * WinRT failure) rejects.
+   *
+   * Measured on Windows 11: a characteristic with `WRITE` and a static value comes back with no
+   * properties (Windows drops `WRITE`), and two characteristics with the same UUID in one service
+   * are accepted.
+   * @param uuid - Full 128-bit characteristic UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`).
+   * @param parameters - A `GattLocalCharacteristicParameters` (not a plain object).
+   */
+  createCharacteristicAsync(
+    uuid: string,
+    parameters: GattLocalCharacteristicParameters
+  ): Promise<GattLocalCharacteristicResult>
+}
+
+/**
+ * Snapshot result of `service.createCharacteristicAsync()`, read once when the call completes.
+ * Cannot be constructed directly.
+ *
+ * An `error` other than `constants.bluetoothError.SUCCESS` resolves rather than rejecting; only a
+ * failed call rejects.
+ */
+export class GattLocalCharacteristicResult {
+  private constructor()
+
+  /** The outcome of creating the characteristic, one of `constants.bluetoothError`. */
+  readonly error: number
+  /** The created `GattLocalCharacteristic`, or `null` when none was created. */
+  readonly characteristic: GattLocalCharacteristic | null
+}
+
+/**
+ * A characteristic on a `GattLocalService`, as WinRT's `GattLocalCharacteristic`. Obtained from
+ * `GattLocalCharacteristicResult.characteristic` or `service.characteristics`; cannot be
+ * constructed directly.
+ *
+ * A characteristic keeps its `GattLocalService` (and its `GattServiceProvider`) alive.
+ */
+export class GattLocalCharacteristic {
+  private constructor()
+
+  /** 128-bit UUID of the characteristic, lowercased. */
+  readonly uuid: string
+  /**
+   * Bitmask of WinRT characteristic property flags; test them against
+   * `constants.characteristicProperties`.
+   */
+  readonly characteristicProperties: number
+  /** Read protection level of the characteristic, one of `constants.protectionLevel`. */
+  readonly readProtectionLevel: number
+  /** Write protection level of the characteristic, one of `constants.protectionLevel`. */
+  readonly writeProtectionLevel: number
+  /**
+   * Static value of the characteristic copied into a new `Uint8Array` on each read, or `null` when
+   * none was set.
+   */
+  readonly staticValue: Uint8Array | null
+}
+
+/**
  * The identifier of a Bluetooth device, as WinRT's `BluetoothDeviceId`. Obtained from
  * `device.bluetoothDeviceId`, `session.deviceId`, or `BluetoothDeviceId.fromId()`; cannot be
  * constructed directly.
