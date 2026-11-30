@@ -1,12 +1,9 @@
 /* global gc */
-const { GattServiceProvider, GattServiceProviderAdvertisingParameters } = require('../..')
+const { GattServiceProvider } = require('../..')
+const { fixtureState } = require('../helpers/thread')
+const { slot, action, advertisingParameters } = require('../helpers/advertising')
 
-// [0] = 1 once the thread exits; [1] = what to do once startAdvertising returned: 0 keep, 1 stop,
-// 2 destroy, 3 drop the provider and collect it, 4 a failing second start then stop;
-// [2] = 1 once start returned.
-const state = new Int32Array(Bare.Thread.self.data)
-
-Bare.on('exit', () => Atomics.store(state, 0, 1))
+const state = fixtureState()
 
 function collect(times) {
   gc()
@@ -15,29 +12,31 @@ function collect(times) {
 
 GattServiceProvider.createAsync('b4e6d3e9-5c8f-4d2b-af30-7e9c2d1f8053').then(
   ({ serviceProvider }) => {
-    const parameters = new GattServiceProviderAdvertisingParameters()
-    parameters.isConnectable = true
-    parameters.isDiscoverable = true
+    const parameters = advertisingParameters()
 
     serviceProvider.startAdvertising(parameters)
-    Atomics.store(state, 2, 1)
+    Atomics.store(state, slot.STARTED, 1)
 
-    const then = Atomics.load(state, 1)
+    switch (Atomics.load(state, slot.ACTION)) {
+      case action.STOP:
+        serviceProvider.stopAdvertising()
+        break
 
-    if (then === 1) serviceProvider.stopAdvertising()
-    if (then === 2) serviceProvider.destroy()
+      case action.DESTROY:
+        serviceProvider.destroy()
+        break
 
-    if (then === 4) {
-      try {
-        serviceProvider.startAdvertising(parameters)
-      } catch {}
+      case action.FAILING_SECOND_START:
+        try {
+          serviceProvider.startAdvertising(parameters)
+        } catch {}
 
-      serviceProvider.stopAdvertising()
-    }
+        serviceProvider.stopAdvertising()
+        break
 
-    if (then === 3) {
-      collect(5) // the provider is unreachable: only its finalizer may let the thread exit
-      return
+      case action.COLLECT:
+        collect(5) // the provider is unreachable: only its finalizer may let the thread exit
+        return
     }
 
     globalThis.serviceProvider = serviceProvider // reachable: only stopping may let the thread exit

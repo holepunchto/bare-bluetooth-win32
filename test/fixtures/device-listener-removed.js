@@ -1,9 +1,8 @@
 const env = require('bare-env')
 const { BluetoothLEDevice } = require('../..')
+const { fixtureState } = require('../helpers/thread')
 
-const exited = new Int32Array(Bare.Thread.self.data)
-
-Bare.on('exit', () => Atomics.store(exited, 0, 1))
+fixtureState()
 
 BluetoothLEDevice.fromBluetoothAddressAsync(BigInt('0x' + env.BARE_BLUETOOTH_TEST_ADDRESS)).then(
   (device) => {

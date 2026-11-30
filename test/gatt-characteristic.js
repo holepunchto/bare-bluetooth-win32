@@ -1,6 +1,6 @@
 const { test, hook } = require('brittle')
 const env = require('bare-env')
-const Thread = require('bare-thread')
+const { runFixture } = require('./helpers/thread')
 const {
   BluetoothLEDevice,
   GattCharacteristic,
@@ -22,6 +22,7 @@ const STORE = 'a3f5c2d2-4b7e-4c1a-9e2f-6d8b1c0e7f42'
 const INDICATE = 'a3f5c2d3-4b7e-4c1a-9e2f-6d8b1c0e7f42'
 const CCCD = constants.clientCharacteristicConfigurationDescriptorValue
 const REFUSE = 'a3f5c2d4-4b7e-4c1a-9e2f-6d8b1c0e7f42'
+const FAILED_STEP = 1 // the listener fixture's slot: the step that failed, 0 if none
 
 test('GattCharacteristic cannot be constructed directly', (t) => {
   t.exception.all(() => new GattCharacteristic({}), /cannot be constructed directly/)
@@ -484,25 +485,12 @@ test('removing the last listener lets its thread exit', { skip: address === null
   service.destroy()
   device.destroy()
 
-  const state = new Int32Array(new SharedArrayBuffer(8))
+  const { state, exitedOnItsOwn } = await runFixture(
+    require.resolve('./fixtures/characteristic-listener-removed.js'),
+    { size: 2 }
+  )
 
-  const thread = new Thread(require.resolve('./fixtures/characteristic-listener-removed.js'), {
-    data: state.buffer
-  })
-
-  const deadline = Date.now() + 15000
-
-  while (Atomics.load(state, 0) === 0 && Date.now() < deadline) {
-    await sleep(100)
-  }
-
-  const exitedOnItsOwn = Atomics.load(state, 0) === 1
-
-  if (!exitedOnItsOwn) thread.terminate()
-
-  thread.join()
-
-  t.is(Atomics.load(state, 1), 0, 'the thread reached its characteristic')
+  t.is(Atomics.load(state, FAILED_STEP), 0, 'the thread reached its characteristic')
   t.ok(exitedOnItsOwn, 'exited on its own')
 })
 
