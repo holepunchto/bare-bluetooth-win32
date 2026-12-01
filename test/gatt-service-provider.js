@@ -31,6 +31,7 @@ hook('setup', { skip: isCI }, async (t) => {
 
 test('GattServiceProvider cannot be constructed directly', (t) => {
   t.exception.all(() => new GattServiceProvider(), /cannot be constructed directly/)
+  t.exception.all(() => new GattServiceProvider({}), /cannot be constructed directly/)
 })
 
 test('GattServiceProviderResult cannot be constructed directly', (t) => {
@@ -47,6 +48,7 @@ test('GattLocalCharacteristicResult cannot be constructed directly', (t) => {
 
 test('GattLocalCharacteristic cannot be constructed directly', (t) => {
   t.exception.all(() => new GattLocalCharacteristic(), /cannot be constructed directly/)
+  t.exception.all(() => new GattLocalCharacteristic({}), /cannot be constructed directly/)
 })
 
 test('createAsync rejects invalid arguments', async (t) => {

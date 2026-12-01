@@ -569,13 +569,101 @@ export class GattLocalCharacteristicResult {
 }
 
 /**
+ * Event arguments delivered by `GattLocalCharacteristic`'s `'readRequested'` event, as WinRT's
+ * `GattReadRequestedEventArgs`. Cannot be constructed directly.
+ *
+ * WinRT's deferral is handled automatically: it completes when the request ends.
+ */
+export class GattReadRequestedEventArgs {
+  private constructor()
+
+  /**
+   * Resolve the incoming `GattReadRequest`, or `null` when Windows doesn't provide an accessible
+   * request. Repeated calls on the same instance return the same promise.
+   *
+   * Rejects if WinRT's `GetRequestAsync()` fails or if the request ends before it can be read
+   * (canceled, timed out after the 10 s deadline, ended by `characteristic.destroy()`, or when a
+   * `'readRequested'` listener throws synchronously).
+   */
+  getRequestAsync(): Promise<GattReadRequest | null>
+}
+
+/**
+ * A client read request on a `GattLocalCharacteristic`, as WinRT's `GattReadRequest`. Obtained from
+ * `args.getRequestAsync()`; cannot be constructed directly.
+ *
+ * Answer at most once with `respondWithValue()` or `respondWithProtocolError()`. Every request ends
+ * exactly once: an unanswered request is answered with `constants.gattProtocolError.UNLIKELY_ERROR`
+ * (once its `GattReadRequest` exists) and ends after a 10 s deadline (measured on Windows 11:
+ * Windows itself cancels an unanswered request after about 20 s), when the `GattReadRequest` is
+ * garbage-collected, on `characteristic.destroy()`, when no `'readRequested'` listener remains as
+ * it arrives or a listener throws synchronously, or when Bare exits. A request canceled by the
+ * client or Windows ends without an error response.
+ */
+export class GattReadRequest {
+  private constructor()
+
+  /**
+   * Byte offset into the characteristic value from which the client is reading, copied when the
+   * request is acquired. Remains readable after the request ends or `characteristic.destroy()`.
+   */
+  readonly offset: number
+  /**
+   * The read request's buffer length (WinRT's `Length`), copied when the request is acquired.
+   * Remains readable after the request ends or `characteristic.destroy()`.
+   */
+  readonly length: number
+  /**
+   * The state of the request, one of `constants.requestState`. Read from WinRT while the request is
+   * pending; after it ends, the last state this object observed is kept (an answer, the deadline, a
+   * cancel and `characteristic.destroy()` supply the state it ended in), and still readable after
+   * `destroy()`.
+   */
+  readonly state: number
+
+  /**
+   * Answer the read request with `value` (copied). Passing anything other than a `Uint8Array` of
+   * less than 4 GiB throws `TypeError` or `RangeError` without ending the request. If WinRT rejects
+   * the response, this throws and the request has still ended: it can't be answered again.
+   * @param value - Bytes to return to the client, less than 4 GiB.
+   * @throws if `value` is not a `Uint8Array` of less than 4 GiB, if the request has already been
+   * answered or has ended, or if WinRT rejects the response.
+   */
+  respondWithValue(value: Uint8Array): void
+
+  /**
+   * Refuse the read request with an ATT protocol error code. Passing a non-integer or an integer
+   * outside `0` to `255` throws `TypeError` or `RangeError` without ending the request. If WinRT
+   * rejects the response, this throws and the request has still ended: it can't be answered again.
+   * @param protocolError - An ATT error code (`0` to `255`), named in
+   * `constants.gattProtocolError`.
+   * @throws if `protocolError` is not an integer from `0` to `255`, if the request has already been
+   * answered or has ended, or if WinRT rejects the response.
+   */
+  respondWithProtocolError(protocolError: number): void
+}
+
+export interface GattLocalCharacteristicEventMap extends EventMap {
+  /**
+   * Emitted when a remote GATT client reads this characteristic; call `args.getRequestAsync()` and
+   * answer the request once. Adding the first listener subscribes to WinRT's `ReadRequested` event
+   * and keeps the process alive until the last listener is removed, `destroy()` is called, or the
+   * characteristic is garbage-collected.
+   */
+  readRequested: [args: GattReadRequestedEventArgs]
+}
+
+/**
  * A characteristic on a `GattLocalService`, as WinRT's `GattLocalCharacteristic`. Obtained from
  * `GattLocalCharacteristicResult.characteristic` or `service.characteristics`; cannot be
  * constructed directly.
  *
- * A characteristic keeps its `GattLocalService` (and its `GattServiceProvider`) alive.
+ * `service.createCharacteristicAsync()` and `service.characteristics` return the same
+ * `GattLocalCharacteristic` object for a characteristic while it remains reachable, so one listener
+ * set answers each request. A characteristic keeps its `GattLocalService` (and its
+ * `GattServiceProvider`) alive.
  */
-export class GattLocalCharacteristic {
+export class GattLocalCharacteristic extends EventEmitter<GattLocalCharacteristicEventMap> {
   private constructor()
 
   /** 128-bit UUID of the characteristic, lowercased. */
@@ -594,6 +682,17 @@ export class GattLocalCharacteristic {
    * none was set.
    */
   readonly staticValue: Uint8Array | null
+
+  /**
+   * Unsubscribe from WinRT's `ReadRequested`, remove `'readRequested'` listeners, turn this
+   * object's `'readRequested'` off for good, and end its pending requests (answering acquired ones
+   * with `UNLIKELY_ERROR`, rejecting pending `args.getRequestAsync()` promises, and releasing its
+   * native event resources so the process can exit); a collected characteristic does the same.
+   * Getters remain readable afterwards.
+   */
+  destroy(): void
+
+  [Symbol.dispose](): void
 }
 
 /**
