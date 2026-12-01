@@ -355,14 +355,37 @@ export class GattWriteResult {
   readonly protocolError: number | undefined
 }
 
+/** Event payload emitted by `GattServiceProvider`'s `'advertisementStatusChanged'` event. */
+export interface GattServiceProviderAdvertisementStatusChanged {
+  /** The new advertisement status, one of `constants.advertisementStatus`. */
+  status: number
+  /** The Bluetooth error code, one of `constants.bluetoothError`. */
+  error: number
+}
+
+export interface GattServiceProviderEventMap extends EventMap {
+  /**
+   * Emitted when WinRT reports an advertisement status change. Both `STARTED` and
+   * `STARTED_WITHOUT_ALL_ADVERTISEMENT_DATA` mean the provider is advertising; the latter when
+   * some advertisement data did not fit (measured with `serviceData`).
+   */
+  advertisementStatusChanged: [
+    advertisementStatusChanged: GattServiceProviderAdvertisementStatusChanged
+  ]
+}
+
 /**
  * A local GATT service provider, as WinRT's `GattServiceProvider`. Obtained from
  * `GattServiceProvider.createAsync()`; cannot be constructed directly.
  *
  * The adapter must support the peripheral role (`BluetoothAdapter.isPeripheralRoleSupported`);
  * creating a provider works from a plain `bare` process, with no Windows app package needed.
+ *
+ * Advertising keeps the process alive from a successful `startAdvertising()` until a successful
+ * `stopAdvertising()` or `destroy()`, with or without listeners; an aborted advertisement keeps it
+ * alive too, until you stop it.
  */
-export class GattServiceProvider {
+export class GattServiceProvider extends EventEmitter<GattServiceProviderEventMap> {
   private constructor()
 
   /**
@@ -379,6 +402,71 @@ export class GattServiceProvider {
    * The local GATT service of this provider, returning the same `GattLocalService` on every read.
    */
   readonly service: GattLocalService
+  /** The provider's advertisement status, one of `constants.advertisementStatus`. */
+  readonly advertisementStatus: number
+
+  /**
+   * Start advertising this service; a successful call keeps the process alive (including after
+   * `ABORTED`) until a successful `stopAdvertising()` or `destroy()`, with or without listeners.
+   *
+   * Measured on Windows 11: the first start with both flags set reported `ABORTED` then `STARTED`;
+   * with `serviceData`, `ABORTED` then `STARTED_WITHOUT_ALL_ADVERTISEMENT_DATA`; after a stop,
+   * later starts raised no events; `startAdvertising()` without `parameters` left
+   * `advertisementStatus` at `CREATED`.
+   * @param parameters - A `GattServiceProviderAdvertisingParameters` (not a plain object); omit
+   * for WinRT's overload without parameters.
+   * @throws if `parameters` is given and is not a `GattServiceProviderAdvertisingParameters`, if
+   * the provider is destroyed, or if WinRT rejects starting (`0x8000000E` when already started).
+   */
+  startAdvertising(parameters?: GattServiceProviderAdvertisingParameters): void
+
+  /**
+   * Stop advertising this service; a successful call lets the process exit.
+   *
+   * Measured on Windows 11: `stopAdvertising()` neither changed `advertisementStatus` nor raised
+   * `'advertisementStatusChanged'`, so `advertisementStatus` after a stop is not meaningful.
+   * @throws if the provider is destroyed, or if WinRT rejects stopping (`0x8000000E` when not
+   * started).
+   */
+  stopAdvertising(): void
+
+  /**
+   * Call WinRT's stop if it is advertising, remove `'advertisementStatusChanged'` listeners, and
+   * release the event channel; the provider's finalizer does the same. `startAdvertising()` and
+   * `stopAdvertising()` throw afterwards, while `service` and its characteristics stay usable.
+   */
+  destroy(): void
+
+  [Symbol.dispose](): void
+}
+
+/**
+ * Advertising parameters for `GattServiceProvider.startAdvertising()`, as WinRT's
+ * `GattServiceProviderAdvertisingParameters`. It has no local name.
+ *
+ * Starts from WinRT's defaults: `false` for `isConnectable` and `isDiscoverable`, and `null` for
+ * `serviceData`.
+ */
+export class GattServiceProviderAdvertisingParameters {
+  /** Create a `GattServiceProviderAdvertisingParameters` with WinRT's default values. */
+  constructor()
+
+  /**
+   * Whether advertising is connectable (`false` by default). Setting a non-boolean throws
+   * `TypeError` without changing the value.
+   */
+  isConnectable: boolean
+  /**
+   * Whether advertising is discoverable (`false` by default). Setting a non-boolean throws
+   * `TypeError` without changing the value.
+   */
+  isDiscoverable: boolean
+  /**
+   * Service data bytes for the advertisement (`null` by default), copied in when set and out when
+   * read; setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of at
+   * most 4 GiB throws `TypeError` or `RangeError` without changing the value.
+   */
+  serviceData: Uint8Array | null
 }
 
 /**

@@ -1,6 +1,6 @@
 const { test, hook } = require('brittle')
 const env = require('bare-env')
-const Thread = require('bare-thread')
+const { runFixture } = require('./helpers/thread')
 const { BluetoothLEDevice, BluetoothDeviceId, GattSession, constants } = require('..')
 
 const address = env.BARE_BLUETOOTH_TEST_ADDRESS
@@ -175,23 +175,9 @@ test(
   'removing the last listener of each event lets its thread exit',
   { skip: address === null },
   async (t) => {
-    const exited = new Int32Array(new SharedArrayBuffer(4))
-
-    const thread = new Thread(require.resolve('./fixtures/session-listeners-removed.js'), {
-      data: exited.buffer
-    })
-
-    const deadline = Date.now() + 15000
-
-    while (Atomics.load(exited, 0) === 0 && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-
-    const exitedOnItsOwn = Atomics.load(exited, 0) === 1
-
-    if (!exitedOnItsOwn) thread.terminate()
-
-    thread.join()
+    const { exitedOnItsOwn } = await runFixture(
+      require.resolve('./fixtures/session-listeners-removed.js')
+    )
 
     t.ok(exitedOnItsOwn, 'exited on its own')
   }
