@@ -13,7 +13,8 @@ const action = {
   REMOVE: 1, // remove the listener, the characteristic reachable
   DESTROY: 2, // destroy the characteristic, still reachable
   COLLECT: 3, // drop everything and collect it
-  ADD_AGAIN: 4 // remove the listener and add it again
+  ADD_AGAIN: 4, // remove the listener and add it again
+  ADD_AFTER_REMOVE_ALL: 5 // removeAllListeners(), then add the listener again
 }
 
 function readParameters() {

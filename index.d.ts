@@ -615,9 +615,11 @@ export class GattReadRequest {
   readonly length: number
   /**
    * The state of the request, one of `constants.requestState`. Read from WinRT while the request is
-   * pending; after it ends, the last state this object observed is kept (an answer, the deadline, a
-   * cancel and `characteristic.destroy()` supply the state it ended in), and still readable after
-   * `destroy()`.
+   * pending. Once it has ended, the state it ended in: WinRT's when it reports `COMPLETED` or
+   * `CANCELED`, otherwise `COMPLETED` if an answer went out or is on its way (yours, or the
+   * automatic `UNLIKELY_ERROR` of the deadline or `characteristic.destroy()`) and `CANCELED` if
+   * none did.
+   * Still readable after `characteristic.destroy()`.
    */
   readonly state: number
 

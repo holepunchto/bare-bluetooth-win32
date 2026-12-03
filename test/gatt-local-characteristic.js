@@ -119,6 +119,17 @@ test('a listener added again after removal keeps its thread alive', { skip: isCI
   t.absent(exitedOnItsOwn, 'still alive after 3 s')
 })
 
+test(
+  'a listener added after removeAllListeners() keeps its thread alive',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exitedOnItsOwn } = await runListenerThread(action.ADD_AFTER_REMOVE_ALL, 3000)
+
+    t.ok(listened, 'the thread listened')
+    t.absent(exitedOnItsOwn, 'still alive after 3 s')
+  }
+)
+
 async function createCharacteristic() {
   const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
   const { characteristic } = await serviceProvider.service.createCharacteristicAsync(

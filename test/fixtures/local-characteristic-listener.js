@@ -38,6 +38,11 @@ async function main() {
       characteristic.on('readRequested', onreadrequested)
       break
 
+    case action.ADD_AFTER_REMOVE_ALL:
+      characteristic.removeAllListeners()
+      characteristic.on('readRequested', onreadrequested)
+      break
+
     case action.COLLECT:
       collect(5) // nothing is reachable: only the characteristic's finalizer may let the thread exit
       return
