@@ -2073,13 +2073,20 @@ struct bare_bluetooth_win32_request_t {
   bool delivered = false;
 };
 
+using bare_bluetooth_win32_pending_requests_t = std::unordered_map<uint64_t, std::shared_ptr<bare_bluetooth_win32_request_t>>;
+using bare_bluetooth_win32_ended_requests_t = std::unordered_map<uint64_t, int32_t>;
+using bare_bluetooth_win32_request_states_t = std::vector<std::pair<uint64_t, int32_t>>;
+
 struct bare_bluetooth_win32_requests_t {
   std::mutex lock;
-  std::unordered_map<uint64_t, std::shared_ptr<bare_bluetooth_win32_request_t>> pending;
+  bare_bluetooth_win32_pending_requests_t pending;
   // A delivered request that the deadline or a cancel ended, and whose ENDED
   // message JS hasn't handled yet: its final state (first the outcome the
   // ending path intends, then what it recorded). destroy() reports these too.
-  std::unordered_map<uint64_t, int32_t> ended;
+  // Only the state: the ending path has claimed the request and finishes it
+  // itself; destroy() and the getter need only the outcome, and never wait for
+  // or touch the request.
+  bare_bluetooth_win32_ended_requests_t ended;
   uint64_t next_id = 1;
   bool closed = false;
 };
@@ -2169,10 +2176,10 @@ bare_bluetooth_win32_request__abandon(bare_bluetooth_win32_request_t &request) {
 // Closing ends every pending request and takes the unreported endings with it:
 // each id JS may still hold gets its final state, without waiting for a thread
 // still ending one (its record holds the intended outcome).
-static std::vector<std::pair<uint64_t, int32_t>>
+static bare_bluetooth_win32_request_states_t
 bare_bluetooth_win32_requests__abandon_all(bare_bluetooth_win32_requests_t &requests) {
-  std::unordered_map<uint64_t, std::shared_ptr<bare_bluetooth_win32_request_t>> pending;
-  std::unordered_map<uint64_t, int32_t> ended;
+  bare_bluetooth_win32_pending_requests_t pending;
+  bare_bluetooth_win32_ended_requests_t ended;
 
   {
     std::lock_guard guard(requests.lock);
@@ -2182,7 +2189,7 @@ bare_bluetooth_win32_requests__abandon_all(bare_bluetooth_win32_requests_t &requ
     ended.swap(requests.ended);
   }
 
-  std::vector<std::pair<uint64_t, int32_t>> states(ended.begin(), ended.end());
+  bare_bluetooth_win32_request_states_t states(ended.begin(), ended.end());
 
   for (auto &[id, request] : pending) {
     bare_bluetooth_win32_request__abandon(*request);
@@ -2220,7 +2227,7 @@ struct bare_bluetooth_win32_local_characteristic_t {
   bool closed = false;
 };
 
-static std::vector<std::pair<uint64_t, int32_t>>
+static bare_bluetooth_win32_request_states_t
 bare_bluetooth_win32_local_characteristic__close_events(bare_bluetooth_win32_local_characteristic_t *characteristic) {
   if (characteristic->closed) return {};
 
@@ -2408,7 +2415,6 @@ bare_bluetooth_win32_local_service_create_characteristic(
   });
 }
 
-
 // Windows cancels an unanswered request after about 20 s; the deadline answers
 // it well before that.
 static constexpr int64_t bare_bluetooth_win32__request_deadline_ms = 10000;
@@ -2519,7 +2525,8 @@ bare_bluetooth_win32_local_characteristic__on_request_message(
   } else {
     js_value_t *info;
 
-    if (message->kind == bare_bluetooth_win32_request_ready) {
+    switch (message->kind) {
+    case bare_bluetooth_win32_request_ready: {
       js_object_t request;
       err = js_create_object(
         env,
@@ -2531,7 +2538,11 @@ bare_bluetooth_win32_local_characteristic__on_request_message(
       assert(err == 0);
 
       info = static_cast<js_value_t *>(request);
-    } else if (message->kind == bare_bluetooth_win32_request_failed || message->kind == bare_bluetooth_win32_request_ended) {
+      break;
+    }
+
+    case bare_bluetooth_win32_request_failed:
+    case bare_bluetooth_win32_request_ended: {
       js_value_t *error;
       err = js_create_string_utf8(env, reinterpret_cast<utf8_t const *>(message->error.data()), message->error.size(), &error);
       assert(err == 0);
@@ -2541,7 +2552,10 @@ bare_bluetooth_win32_local_characteristic__on_request_message(
       assert(err == 0);
 
       info = static_cast<js_value_t *>(ended);
-    } else {
+      break;
+    }
+
+    default:
       err = js_get_undefined(env, &info);
       assert(err == 0);
     }
@@ -2877,7 +2891,11 @@ bare_bluetooth_win32_local_characteristic_watch_request(js_env_t *env, js_receiv
 
 // The request's state: live while it is pending, its final state while its
 // ENDED message is on its way, -1 once JS has it (or WinRT can't say while
-// pending: JS keeps the state it knows). Never throws.
+// pending: JS keeps the state it knows). Never throws. For an ended request it
+// returns the recorded outcome, first the one the ending path intends, then the
+// one it captured before completing the deferral, without asking WinRT again:
+// once the deferral is completed, WinRT can report Canceled even for a read that
+// was answered.
 static int32_t
 bare_bluetooth_win32_local_characteristic_get_request_state(js_env_t *, js_receiver_t, bare_bluetooth_win32_local_characteristic_t *characteristic, uint64_t id) {
   GattReadRequest read_request{nullptr};
