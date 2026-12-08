@@ -18,6 +18,7 @@ const {
 const SERVICE = 'b4e6d3e0-5c8f-4d2b-af30-7e9c2d1f8053'
 const READ = 'b4e6d3e1-5c8f-4d2b-af30-7e9c2d1f8053'
 const WRITE = 'b4e6d3e2-5c8f-4d2b-af30-7e9c2d1f8053'
+const GENERIC_ACCESS = '00001800-0000-1000-8000-00805f9b34fb'
 
 const { advertisementStatus, characteristicProperties, protectionLevel } = constants
 
@@ -166,6 +167,35 @@ test('createAsync creates a provider and its service', { skip: isCI }, async (t)
   t.is(result.serviceProvider.service, result.serviceProvider.service)
   t.is(result.serviceProvider.service.uuid, SERVICE)
   t.is(result.serviceProvider.service.characteristics.length, 0)
+})
+
+test('createAsync of a reserved service resolves without a provider', { skip: isCI }, async (t) => {
+  // Windows reserves Generic Access: creating it completes with DisabledByPolicy.
+  const result = await GattServiceProvider.createAsync(GENERIC_ACCESS)
+
+  t.ok(result instanceof GattServiceProviderResult)
+  t.is(result.error, constants.bluetoothError.DISABLED_BY_POLICY)
+  t.is(result.serviceProvider, null)
+})
+
+test('a characteristic result without a characteristic carries null', { skip: isCI }, async (t) => {
+  const service = await createService()
+
+  for (const characteristic of [null, undefined]) {
+    // The result the native side reports when Windows creates no characteristic.
+    const result = await new Promise((resolve, reject) => {
+      service._oncharacteristic(
+        null,
+        { error: constants.bluetoothError.DISABLED_BY_POLICY, characteristic },
+        resolve,
+        reject
+      )
+    })
+
+    t.ok(result instanceof GattLocalCharacteristicResult)
+    t.is(result.error, constants.bluetoothError.DISABLED_BY_POLICY)
+    t.is(result.characteristic, null)
+  }
 })
 
 test('createCharacteristicAsync rejects an invalid UUID', { skip: isCI }, async (t) => {
