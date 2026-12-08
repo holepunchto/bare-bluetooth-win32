@@ -43,7 +43,7 @@ test('GattWriteResult cannot be constructed directly', (t) => {
 let device = null
 let service = null
 
-hook('setup', { skip: address === null }, async (t) => {
+const unhook = hook('setup', { skip: address === null }, async (t) => {
   device = await BluetoothLEDevice.fromBluetoothAddressAsync(address)
 
   t.ok(device instanceof BluetoothLEDevice, 'Windows knows the peripheral')
@@ -494,7 +494,7 @@ test('removing the last listener lets its thread exit', { skip: address === null
   t.ok(exitedOnItsOwn, 'exited on its own')
 })
 
-hook('teardown', { skip: address === null }, () => {
+unhook('teardown', { skip: address === null }, () => {
   if (service) service.destroy()
   if (device) device.destroy()
 })

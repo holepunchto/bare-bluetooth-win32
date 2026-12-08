@@ -24,7 +24,7 @@ const { advertisementStatus, characteristicProperties, protectionLevel } = const
 
 const isCI = !!env.CI
 
-hook('setup', { skip: isCI }, async (t) => {
+const unhook = hook('setup', { skip: isCI }, async (t) => {
   const adapter = await BluetoothAdapter.getDefaultAsync()
 
   t.ok(adapter !== null && adapter.isPeripheralRoleSupported, 'the adapter has the peripheral role')
@@ -273,29 +273,25 @@ test('the service reads its characteristics when asked', { skip: isCI }, async (
   )
 })
 
-test(
-  'a retained service or characteristic keeps its provider',
-  { skip: isCI || typeof gc !== 'function' },
-  async (t) => {
-    const service = await retained('service')
-    const characteristic = await retained('characteristic')
-    const nothing = await retained(null)
+test('a retained service or characteristic keeps its provider', { skip: isCI }, async (t) => {
+  const service = await retained('service')
+  const characteristic = await retained('characteristic')
+  const nothing = await retained(null)
 
-    await settle()
+  await settle()
 
-    t.ok(service.provider.deref(), 'the service keeps its provider')
-    t.ok(characteristic.provider.deref(), 'the characteristic keeps its provider')
-    t.is(nothing.provider.deref(), undefined, 'an unreferenced provider is collected')
+  t.ok(service.provider.deref(), 'the service keeps its provider')
+  t.ok(characteristic.provider.deref(), 'the characteristic keeps its provider')
+  t.is(nothing.provider.deref(), undefined, 'an unreferenced provider is collected')
 
-    const { error } = await service.kept.createCharacteristicAsync(
-      WRITE,
-      parametersFor(characteristicProperties.WRITE)
-    )
+  const { error } = await service.kept.createCharacteristicAsync(
+    WRITE,
+    parametersFor(characteristicProperties.WRITE)
+  )
 
-    t.is(error, constants.bluetoothError.SUCCESS)
-    t.is(characteristic.kept.uuid, READ)
-  }
-)
+  t.is(error, constants.bluetoothError.SUCCESS)
+  t.is(characteristic.kept.uuid, READ)
+})
 
 test('GattServiceProviderAdvertisingParameters starts from WinRT defaults', (t) => {
   const parameters = new GattServiceProviderAdvertisingParameters()
@@ -539,16 +535,12 @@ test(
   }
 )
 
-test(
-  "a collected provider's finalizer lets its thread exit",
-  { skip: isCI || typeof gc !== 'function' },
-  async (t) => {
-    const { started, exitedOnItsOwn } = await runAdvertisingThread(action.COLLECT, 15000)
+test("a collected provider's finalizer lets its thread exit", { skip: isCI }, async (t) => {
+  const { started, exitedOnItsOwn } = await runAdvertisingThread(action.COLLECT, 15000)
 
-    t.ok(started, 'start returned')
-    t.ok(exitedOnItsOwn, 'exited on its own')
-  }
-)
+  t.ok(started, 'start returned')
+  t.ok(exitedOnItsOwn, 'exited on its own')
+})
 
 test('destroying the provider lets its thread exit', { skip: isCI }, async (t) => {
   const { started, exitedOnItsOwn } = await runAdvertisingThread(action.DESTROY, 15000)
@@ -556,6 +548,8 @@ test('destroying the provider lets its thread exit', { skip: isCI }, async (t) =
   t.ok(started, 'start returned')
   t.ok(exitedOnItsOwn, 'exited on its own')
 })
+
+unhook()
 
 function parametersFor(properties, extra = {}) {
   const parameters = new GattLocalCharacteristicParameters()

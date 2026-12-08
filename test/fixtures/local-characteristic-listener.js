@@ -1,7 +1,7 @@
 /* global gc */
 const { GattServiceProvider } = require('../..')
 const { fixtureState } = require('../helpers/thread')
-const { slot, action, readParameters } = require('../helpers/local-characteristic')
+const { slot, events, action, readWriteParameters } = require('../helpers/local-characteristic')
 
 const state = fixtureState()
 
@@ -16,17 +16,23 @@ async function main() {
   )
   const { characteristic } = await serviceProvider.service.createCharacteristicAsync(
     'b4e6d3eb-5c8f-4d2b-af30-7e9c2d1f8053',
-    readParameters()
+    readWriteParameters()
   )
 
-  const onreadrequested = () => {}
+  const onrequested = () => {}
 
-  characteristic.on('readRequested', onreadrequested)
+  const listened = {
+    [events.READ]: ['readRequested'],
+    [events.WRITE]: ['writeRequested'],
+    [events.BOTH]: ['readRequested', 'writeRequested']
+  }[Atomics.load(state, slot.EVENTS)]
+
+  for (const name of listened) characteristic.on(name, onrequested)
   Atomics.store(state, slot.LISTENED, 1)
 
   switch (Atomics.load(state, slot.ACTION)) {
     case action.REMOVE:
-      characteristic.off('readRequested', onreadrequested)
+      for (const name of listened) characteristic.off(name, onrequested)
       break
 
     case action.DESTROY:
@@ -34,13 +40,31 @@ async function main() {
       break
 
     case action.ADD_AGAIN:
-      characteristic.off('readRequested', onreadrequested)
-      characteristic.on('readRequested', onreadrequested)
+      for (const name of listened) characteristic.off(name, onrequested)
+      for (const name of listened) characteristic.on(name, onrequested)
       break
 
     case action.ADD_AFTER_REMOVE_ALL:
       characteristic.removeAllListeners()
-      characteristic.on('readRequested', onreadrequested)
+      for (const name of listened) characteristic.on(name, onrequested)
+      break
+
+    case action.REMOVE_READ:
+      characteristic.off('readRequested', onrequested)
+      break
+
+    case action.REMOVE_READ_THEN_WRITE:
+      characteristic.off('readRequested', onrequested)
+      characteristic.off('writeRequested', onrequested)
+      break
+
+    case action.REMOVE_WRITE:
+      characteristic.off('writeRequested', onrequested)
+      break
+
+    case action.REMOVE_WRITE_THEN_READ:
+      characteristic.off('writeRequested', onrequested)
+      characteristic.off('readRequested', onrequested)
       break
 
     case action.COLLECT:

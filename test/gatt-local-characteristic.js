@@ -2,12 +2,14 @@
 const { test, hook } = require('brittle')
 const env = require('bare-env')
 const { runFixture } = require('./helpers/thread')
-const { slot, SLOTS, action, readParameters } = require('./helpers/local-characteristic')
+const { slot, SLOTS, events, action, readParameters } = require('./helpers/local-characteristic')
 const {
   BluetoothAdapter,
   GattServiceProvider,
   GattReadRequestedEventArgs,
-  GattReadRequest
+  GattReadRequest,
+  GattWriteRequestedEventArgs,
+  GattWriteRequest
 } = require('..')
 
 const SERVICE = 'b4e6d3e0-5c8f-4d2b-af30-7e9c2d1f8053'
@@ -15,7 +17,7 @@ const READ = 'b4e6d3e1-5c8f-4d2b-af30-7e9c2d1f8053'
 
 const isCI = !!env.CI
 
-hook('setup', { skip: isCI }, async (t) => {
+const unhook = hook('setup', { skip: isCI }, async (t) => {
   const adapter = await BluetoothAdapter.getDefaultAsync()
 
   t.ok(adapter !== null && adapter.isPeripheralRoleSupported, 'the adapter has the peripheral role')
@@ -27,6 +29,14 @@ test('GattReadRequestedEventArgs cannot be constructed directly', (t) => {
 
 test('GattReadRequest cannot be constructed directly', (t) => {
   t.exception.all(() => new GattReadRequest(), /cannot be constructed directly/)
+})
+
+test('GattWriteRequestedEventArgs cannot be constructed directly', (t) => {
+  t.exception.all(() => new GattWriteRequestedEventArgs(), /cannot be constructed directly/)
+})
+
+test('GattWriteRequest cannot be constructed directly', (t) => {
+  t.exception.all(() => new GattWriteRequest(), /cannot be constructed directly/)
 })
 
 test('the creation result and the service list give the same object', { skip: isCI }, async (t) => {
@@ -101,16 +111,12 @@ test('destroying the characteristic lets its thread exit', { skip: isCI }, async
   t.ok(exitedOnItsOwn, 'exited on its own')
 })
 
-test(
-  "a collected characteristic's finalizer lets its thread exit",
-  { skip: isCI || typeof gc !== 'function' },
-  async (t) => {
-    const { listened, exitedOnItsOwn } = await runListenerThread(action.COLLECT, 15000)
+test("a collected characteristic's finalizer lets its thread exit", { skip: isCI }, async (t) => {
+  const { listened, exitedOnItsOwn } = await runListenerThread(action.COLLECT, 15000)
 
-    t.ok(listened, 'the thread listened')
-    t.ok(exitedOnItsOwn, 'exited on its own')
-  }
-)
+  t.ok(listened, 'the thread listened')
+  t.ok(exitedOnItsOwn, 'exited on its own')
+})
 
 test('a listener added again after removal keeps its thread alive', { skip: isCI }, async (t) => {
   const { listened, exitedOnItsOwn } = await runListenerThread(action.ADD_AGAIN, 3000)
@@ -130,6 +136,123 @@ test(
   }
 )
 
+test('a writeRequested listener keeps its thread alive', { skip: isCI }, async (t) => {
+  const { listened, exitedOnItsOwn } = await runListenerThread(action.KEEP, 3000, events.WRITE)
+
+  t.ok(listened, 'the thread listened')
+  t.absent(exitedOnItsOwn, 'still alive after 3 s')
+})
+
+test(
+  'removing the last writeRequested listener lets its thread exit',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exitedOnItsOwn } = await runListenerThread(action.REMOVE, 15000, events.WRITE)
+
+    t.ok(listened, 'the thread listened')
+    t.ok(exitedOnItsOwn, 'exited on its own')
+  }
+)
+
+test(
+  "destroying the characteristic lets a writeRequested listener's thread exit",
+  { skip: isCI },
+  async (t) => {
+    const { listened, exitedOnItsOwn } = await runListenerThread(
+      action.DESTROY,
+      15000,
+      events.WRITE
+    )
+
+    t.ok(listened, 'the thread listened')
+    t.ok(exitedOnItsOwn, 'exited on its own')
+  }
+)
+
+test(
+  "a collected characteristic's finalizer lets a writeRequested listener's thread exit",
+  { skip: isCI },
+  async (t) => {
+    const { listened, exitedOnItsOwn } = await runListenerThread(
+      action.COLLECT,
+      15000,
+      events.WRITE
+    )
+
+    t.ok(listened, 'the thread listened')
+    t.ok(exitedOnItsOwn, 'exited on its own')
+  }
+)
+
+test(
+  'a writeRequested listener added after removeAllListeners() keeps its thread alive',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exitedOnItsOwn } = await runListenerThread(
+      action.ADD_AFTER_REMOVE_ALL,
+      3000,
+      events.WRITE
+    )
+
+    t.ok(listened, 'the thread listened')
+    t.absent(exitedOnItsOwn, 'still alive after 3 s')
+  }
+)
+
+test(
+  'removing the read listener keeps the thread alive for the write listener',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exitedOnItsOwn } = await runListenerThread(
+      action.REMOVE_READ,
+      3000,
+      events.BOTH
+    )
+
+    t.ok(listened, 'the thread listened')
+    t.absent(exitedOnItsOwn, 'still alive after 3 s')
+  }
+)
+
+test(
+  'removing the write listener keeps the thread alive for the read listener',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exitedOnItsOwn } = await runListenerThread(
+      action.REMOVE_WRITE,
+      3000,
+      events.BOTH
+    )
+
+    t.ok(listened, 'the thread listened')
+    t.absent(exitedOnItsOwn, 'still alive after 3 s')
+  }
+)
+
+test('removing both listeners, read first, lets the thread exit', { skip: isCI }, async (t) => {
+  const { listened, exitedOnItsOwn } = await runListenerThread(
+    action.REMOVE_READ_THEN_WRITE,
+    15000,
+    events.BOTH
+  )
+
+  t.ok(listened, 'the thread listened')
+  t.ok(exitedOnItsOwn, 'exited on its own')
+})
+
+test('removing both listeners, write first, lets the thread exit', { skip: isCI }, async (t) => {
+  const { listened, exitedOnItsOwn } = await runListenerThread(
+    action.REMOVE_WRITE_THEN_READ,
+    15000,
+    events.BOTH
+  )
+
+  t.ok(listened, 'the thread listened')
+  t.ok(exitedOnItsOwn, 'exited on its own')
+})
+
+unhook()
+
 async function createCharacteristic() {
   const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
   const { characteristic } = await serviceProvider.service.createCharacteristicAsync(
@@ -140,10 +263,17 @@ async function createCharacteristic() {
   return characteristic
 }
 
-async function runListenerThread(afterListening, ms) {
+async function runListenerThread(afterListening, ms, eventsListened = events.READ) {
   const { state, exitedOnItsOwn } = await runFixture(
     require.resolve('./fixtures/local-characteristic-listener.js'),
-    { size: SLOTS, setup: (shared) => Atomics.store(shared, slot.ACTION, afterListening), ms }
+    {
+      size: SLOTS,
+      setup: (shared) => {
+        Atomics.store(shared, slot.ACTION, afterListening)
+        Atomics.store(shared, slot.EVENTS, eventsListened)
+      },
+      ms
+    }
   )
 
   return { listened: Atomics.load(state, slot.LISTENED) === 1, exitedOnItsOwn }

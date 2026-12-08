@@ -36,7 +36,7 @@ test('GattSession.fromDeviceIdAsync rejects anything but a BluetoothDeviceId', a
 
 let device = null
 
-hook('setup', { skip: address === null }, async (t) => {
+const unhook = hook('setup', { skip: address === null }, async (t) => {
   device = await BluetoothLEDevice.fromBluetoothAddressAsync(address)
 
   t.ok(device instanceof BluetoothLEDevice, 'Windows knows the peripheral')
@@ -193,6 +193,6 @@ test('a destroyed device throws, its id does not', { skip: address === null }, (
   t.is(deviceId.id, id)
 })
 
-hook('teardown', { skip: address === null }, () => {
+unhook('teardown', { skip: address === null }, () => {
   if (device) device.destroy()
 })

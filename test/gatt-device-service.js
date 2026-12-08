@@ -16,7 +16,7 @@ test('GattDeviceService and GattDeviceServicesResult cannot be constructed direc
 
 let device = null
 
-hook('setup', { skip: address === null }, async (t) => {
+const unhook = hook('setup', { skip: address === null }, async (t) => {
   device = await BluetoothLEDevice.fromBluetoothAddressAsync(address)
 
   t.ok(device instanceof BluetoothLEDevice, 'Windows knows the peripheral')
@@ -134,6 +134,6 @@ test('discovery on a destroyed device rejects', { skip: address === null }, asyn
   await t.exception(device.getGattServicesForUuidAsync(ABSENT), /BluetoothLEDevice is destroyed/)
 })
 
-hook('teardown', { skip: address === null }, () => {
+unhook('teardown', { skip: address === null }, () => {
   if (device) device.destroy()
 })

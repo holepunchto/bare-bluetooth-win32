@@ -645,6 +645,90 @@ export class GattReadRequest {
   respondWithProtocolError(protocolError: number): void
 }
 
+/**
+ * Event arguments delivered by `GattLocalCharacteristic`'s `'writeRequested'` event, as WinRT's
+ * `GattWriteRequestedEventArgs`; cannot be constructed directly.
+ */
+export class GattWriteRequestedEventArgs {
+  private constructor()
+
+  /**
+   * Resolve the incoming `GattWriteRequest`, or `null` when Windows doesn't provide an accessible
+   * request. Repeated calls on the same instance return the same promise.
+   *
+   * Rejects if WinRT's `GetRequestAsync()` fails or if the request ends before it can be read
+   * (canceled, timed out after the 10 s deadline, ended by `characteristic.destroy()`, or when a
+   * `'writeRequested'` listener throws synchronously).
+   */
+  getRequestAsync(): Promise<GattWriteRequest | null>
+}
+
+/**
+ * A client write request on a `GattLocalCharacteristic`, as WinRT's `GattWriteRequest`. Obtained
+ * from `args.getRequestAsync()`; cannot be constructed directly.
+ *
+ * Answer at most once. A write with response (`option` is
+ * `constants.writeOption.WRITE_WITH_RESPONSE`) is answered with `respond()` or
+ * `respondWithProtocolError()`; a write without response only with `respond()`, which accepts it
+ * (nothing goes back to the client). Every request ends exactly once: an unanswered request ends
+ * after a 10 s deadline, when the `GattWriteRequest` is garbage-collected, on
+ * `characteristic.destroy()`, when no `'writeRequested'` listener remains as it arrives or a
+ * listener throws synchronously, or when Bare exits; a write with response that ends this way is
+ * answered with `constants.gattProtocolError.UNLIKELY_ERROR` (once its `GattWriteRequest`
+ * exists). A request canceled by the client or Windows ends without an error response.
+ */
+export class GattWriteRequest {
+  private constructor()
+
+  /**
+   * The bytes the client wrote, copied when the request is acquired. Remains readable after the
+   * request ends or `characteristic.destroy()`.
+   */
+  readonly value: Uint8Array
+  /**
+   * Byte offset into the characteristic value at which the client writes, copied when the request
+   * is acquired. Remains readable after the request ends or `characteristic.destroy()`.
+   */
+  readonly offset: number
+  /**
+   * How the client wrote, one of `constants.writeOption`, copied when the request is acquired.
+   * Remains readable after the request ends or `characteristic.destroy()`.
+   */
+  readonly option: number
+  /**
+   * The state of the request, one of `constants.requestState`. While the request is pending: read
+   * from WinRT for a write with response, `PENDING` for a write without response. Once it has
+   * ended, for a write with response: WinRT's when it reports `COMPLETED` or `CANCELED`, otherwise
+   * `COMPLETED` if an answer went out or is on its way (yours, or the automatic `UNLIKELY_ERROR` of
+   * the deadline or `characteristic.destroy()`) and `CANCELED` if none did; for a write without
+   * response: `COMPLETED` once `respond()` accepted it, `CANCELED` for every other ending.
+   * Still readable after `characteristic.destroy()`.
+   */
+  readonly state: number
+
+  /**
+   * Accept the write: for a write with response, send the acknowledgement; for a write without
+   * response, only end the request. If WinRT rejects the response, this throws and the request has
+   * still ended: it can't be answered again.
+   * @throws if the request has already been answered or has ended, or if WinRT rejects the
+   * response.
+   */
+  respond(): void
+
+  /**
+   * Refuse a write with response with an ATT protocol error code. Passing a non-integer or an
+   * integer outside `0` to `255`, or calling this on a write without response, throws without
+   * ending the request. If WinRT rejects the response, this throws and the request has still
+   * ended: it can't be answered again.
+   * @param protocolError - An ATT error code (`0` to `255`), named in
+   * `constants.gattProtocolError`.
+   * @throws if `protocolError` is not an integer from `0` to `255`, if the write was sent without
+   * response, if the request has already been answered or has ended, or if WinRT rejects the
+   * response.
+   */
+  respondWithProtocolError(protocolError: number): void
+}
+
 export interface GattLocalCharacteristicEventMap extends EventMap {
   /**
    * Emitted when a remote GATT client reads this characteristic; call `args.getRequestAsync()` and
@@ -653,6 +737,14 @@ export interface GattLocalCharacteristicEventMap extends EventMap {
    * characteristic is garbage-collected.
    */
   readRequested: [args: GattReadRequestedEventArgs]
+  /**
+   * Emitted when a remote GATT client writes this characteristic; call `args.getRequestAsync()` and
+   * answer the request once. Adding the first listener subscribes to WinRT's `WriteRequested`
+   * event and keeps the process alive until the last listener is removed, `destroy()` is called,
+   * or the characteristic is garbage-collected; `'readRequested'` and `'writeRequested'` listeners
+   * keep it alive independently.
+   */
+  writeRequested: [args: GattWriteRequestedEventArgs]
 }
 
 /**
@@ -686,10 +778,11 @@ export class GattLocalCharacteristic extends EventEmitter<GattLocalCharacteristi
   readonly staticValue: Uint8Array | null
 
   /**
-   * Unsubscribe from WinRT's `ReadRequested`, remove `'readRequested'` listeners, turn this
-   * object's `'readRequested'` off for good, and end its pending requests (answering acquired ones
-   * with `UNLIKELY_ERROR`, rejecting pending `args.getRequestAsync()` promises, and releasing its
-   * native event resources so the process can exit); a collected characteristic does the same.
+   * Unsubscribe from WinRT's `ReadRequested` and `WriteRequested`, remove `'readRequested'` and
+   * `'writeRequested'` listeners, turn both events off for good, and end its pending requests
+   * (answering acquired reads and writes with response with `UNLIKELY_ERROR`, rejecting pending
+   * `args.getRequestAsync()` promises, and releasing its native event resources so the process can
+   * exit); a collected characteristic does the same.
    * Getters remain readable afterwards.
    */
   destroy(): void

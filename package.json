@@ -22,7 +22,7 @@
   "scripts": {
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
-    "test": "brittle-bare test.js"
+    "test": "brittle-bare --expose-gc test.js"
   },
   "repository": {
     "type": "git",
@@ -40,7 +40,7 @@
   "devDependencies": {
     "bare-env": "^3.0.1",
     "bare-thread": "^1.4.0",
-    "brittle": "^3.18.0",
+    "brittle": "^4.6.1",
     "cmake-bare": "^1.6.5",
     "cmake-fetch": "^1.4.9",
     "cmake-harden": "^1.1.2",
