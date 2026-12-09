@@ -2117,15 +2117,24 @@ bare_bluetooth_win32_requests__claim(bare_bluetooth_win32_requests_t &requests, 
   return request;
 }
 
-// WinRT's state of a request, or -1 if WinRT can't say.
+// WinRT's state of a request, or -1 if WinRT can't say (or there is no request).
 template <typename Request>
 static int32_t
 bare_bluetooth_win32_request__read_state(Request const &request) {
+  if (!request) return -1;
+
   try {
     return int32_t(request.State());
   } catch (winrt::hresult_error const &) {
     return -1;
   }
+}
+
+static int32_t
+bare_bluetooth_win32_request__read_state(GattReadRequest const &read_request, GattWriteRequest const &write_request) {
+  if (read_request) return bare_bluetooth_win32_request__read_state(read_request);
+
+  return bare_bluetooth_win32_request__read_state(write_request);
 }
 
 // The state a request ended in: WinRT's when it reads Completed or Canceled;
@@ -2136,10 +2145,7 @@ bare_bluetooth_win32_request__read_state(Request const &request) {
 static int32_t
 bare_bluetooth_win32_request__final_state(bare_bluetooth_win32_request_t &request, bool answered) {
   if (bare_bluetooth_win32_request__responds(request)) {
-    int32_t state = -1;
-
-    if (request.read_request) state = bare_bluetooth_win32_request__read_state(request.read_request);
-    else if (request.write_request) state = bare_bluetooth_win32_request__read_state(request.write_request);
+    int32_t state = bare_bluetooth_win32_request__read_state(request.read_request, request.write_request);
 
     if (state == int32_t(GattRequestState::Completed) || state == int32_t(GattRequestState::Canceled)) return state;
   }
@@ -3076,10 +3082,7 @@ bare_bluetooth_win32_local_characteristic_get_request_state(js_env_t *, js_recei
     }
   }
 
-  if (read_request) return bare_bluetooth_win32_request__read_state(read_request);
-  if (write_request) return bare_bluetooth_win32_request__read_state(write_request);
-
-  return -1;
+  return bare_bluetooth_win32_request__read_state(read_request, write_request);
 }
 
 // An answer claims a request of its own kind only: one of the other kind is
