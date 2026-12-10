@@ -68,7 +68,7 @@ See the [`bare-bluetooth-win32` reference](https://docs.pears.com/reference/bare
 
 ## Building
 
-Requires Windows 10 version 2004 (build 19041) or later, and Visual Studio with the C++ workload and the Windows SDK 10.0.19041.0 or later, which includes the C++/WinRT headers.
+Requires Windows 10 version 2004 (build 19041) or later, and Visual Studio with the C++ workload and the Windows SDK 10.0.19041.0 or later, which includes the C++/WinRT headers
 
 ```console
 npm i
