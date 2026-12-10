@@ -66,7 +66,7 @@ bare_bluetooth_win32__protocol_error(IReference<uint8_t> const &protocol_error) 
 
 static Buffer
 bare_bluetooth_win32__buffer(std::span<uint8_t> bytes) {
-  if (bytes.size() > UINT32_MAX) throw std::length_error("Byte array larger than 4 GiB");
+  if (bytes.size() > UINT32_MAX) throw std::length_error("Byte array of 4 GiB or larger");
 
   Buffer buffer(uint32_t(bytes.size()));
   buffer.Length(uint32_t(bytes.size()));

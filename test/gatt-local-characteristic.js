@@ -91,66 +91,66 @@ test('after destroy, the getters stay readable', { skip: isCI }, async (t) => {
 })
 
 test('a readRequested listener keeps its thread alive', { skip: isCI }, async (t) => {
-  const { listened, exitedOnItsOwn } = await runListenerThread(action.KEEP, 3000)
+  const { listened, exited } = await runListenerThread(action.KEEP, 3000)
 
   t.ok(listened, 'the thread listened')
-  t.absent(exitedOnItsOwn, 'still alive after 3 s')
+  t.absent(exited, 'still alive after 3 s')
 })
 
 test('removing the last readRequested listener lets its thread exit', { skip: isCI }, async (t) => {
-  const { listened, exitedOnItsOwn } = await runListenerThread(action.REMOVE, 15000)
+  const { listened, exited } = await runListenerThread(action.REMOVE, 15000)
 
   t.ok(listened, 'the thread listened')
-  t.ok(exitedOnItsOwn, 'exited on its own')
+  t.ok(exited, 'exited on its own')
 })
 
 test('destroying the characteristic lets its thread exit', { skip: isCI }, async (t) => {
-  const { listened, exitedOnItsOwn } = await runListenerThread(action.DESTROY, 15000)
+  const { listened, exited } = await runListenerThread(action.DESTROY, 15000)
 
   t.ok(listened, 'the thread listened')
-  t.ok(exitedOnItsOwn, 'exited on its own')
+  t.ok(exited, 'exited on its own')
 })
 
 test("a collected characteristic's finalizer lets its thread exit", { skip: isCI }, async (t) => {
-  const { listened, exitedOnItsOwn } = await runListenerThread(action.COLLECT, 15000)
+  const { listened, exited } = await runListenerThread(action.COLLECT, 15000)
 
   t.ok(listened, 'the thread listened')
-  t.ok(exitedOnItsOwn, 'exited on its own')
+  t.ok(exited, 'exited on its own')
 })
 
 test('a listener added again after removal keeps its thread alive', { skip: isCI }, async (t) => {
-  const { listened, exitedOnItsOwn } = await runListenerThread(action.ADD_AGAIN, 3000)
+  const { listened, exited } = await runListenerThread(action.ADD_AGAIN, 3000)
 
   t.ok(listened, 'the thread listened')
-  t.absent(exitedOnItsOwn, 'still alive after 3 s')
+  t.absent(exited, 'still alive after 3 s')
 })
 
 test(
   'a listener added after removeAllListeners() keeps its thread alive',
   { skip: isCI },
   async (t) => {
-    const { listened, exitedOnItsOwn } = await runListenerThread(action.ADD_AFTER_REMOVE_ALL, 3000)
+    const { listened, exited } = await runListenerThread(action.ADD_AFTER_REMOVE_ALL, 3000)
 
     t.ok(listened, 'the thread listened')
-    t.absent(exitedOnItsOwn, 'still alive after 3 s')
+    t.absent(exited, 'still alive after 3 s')
   }
 )
 
 test('a writeRequested listener keeps its thread alive', { skip: isCI }, async (t) => {
-  const { listened, exitedOnItsOwn } = await runListenerThread(action.KEEP, 3000, events.WRITE)
+  const { listened, exited } = await runListenerThread(action.KEEP, 3000, events.WRITE)
 
   t.ok(listened, 'the thread listened')
-  t.absent(exitedOnItsOwn, 'still alive after 3 s')
+  t.absent(exited, 'still alive after 3 s')
 })
 
 test(
   'removing the last writeRequested listener lets its thread exit',
   { skip: isCI },
   async (t) => {
-    const { listened, exitedOnItsOwn } = await runListenerThread(action.REMOVE, 15000, events.WRITE)
+    const { listened, exited } = await runListenerThread(action.REMOVE, 15000, events.WRITE)
 
     t.ok(listened, 'the thread listened')
-    t.ok(exitedOnItsOwn, 'exited on its own')
+    t.ok(exited, 'exited on its own')
   }
 )
 
@@ -158,14 +158,10 @@ test(
   "destroying the characteristic lets a writeRequested listener's thread exit",
   { skip: isCI },
   async (t) => {
-    const { listened, exitedOnItsOwn } = await runListenerThread(
-      action.DESTROY,
-      15000,
-      events.WRITE
-    )
+    const { listened, exited } = await runListenerThread(action.DESTROY, 15000, events.WRITE)
 
     t.ok(listened, 'the thread listened')
-    t.ok(exitedOnItsOwn, 'exited on its own')
+    t.ok(exited, 'exited on its own')
   }
 )
 
@@ -173,14 +169,10 @@ test(
   "a collected characteristic's finalizer lets a writeRequested listener's thread exit",
   { skip: isCI },
   async (t) => {
-    const { listened, exitedOnItsOwn } = await runListenerThread(
-      action.COLLECT,
-      15000,
-      events.WRITE
-    )
+    const { listened, exited } = await runListenerThread(action.COLLECT, 15000, events.WRITE)
 
     t.ok(listened, 'the thread listened')
-    t.ok(exitedOnItsOwn, 'exited on its own')
+    t.ok(exited, 'exited on its own')
   }
 )
 
@@ -188,14 +180,14 @@ test(
   'a writeRequested listener added after removeAllListeners() keeps its thread alive',
   { skip: isCI },
   async (t) => {
-    const { listened, exitedOnItsOwn } = await runListenerThread(
+    const { listened, exited } = await runListenerThread(
       action.ADD_AFTER_REMOVE_ALL,
       3000,
       events.WRITE
     )
 
     t.ok(listened, 'the thread listened')
-    t.absent(exitedOnItsOwn, 'still alive after 3 s')
+    t.absent(exited, 'still alive after 3 s')
   }
 )
 
@@ -203,14 +195,10 @@ test(
   'removing the read listener keeps the thread alive for the write listener',
   { skip: isCI },
   async (t) => {
-    const { listened, exitedOnItsOwn } = await runListenerThread(
-      action.REMOVE_READ,
-      3000,
-      events.BOTH
-    )
+    const { listened, exited } = await runListenerThread(action.REMOVE_READ, 3000, events.BOTH)
 
     t.ok(listened, 'the thread listened')
-    t.absent(exitedOnItsOwn, 'still alive after 3 s')
+    t.absent(exited, 'still alive after 3 s')
   }
 )
 
@@ -218,37 +206,33 @@ test(
   'removing the write listener keeps the thread alive for the read listener',
   { skip: isCI },
   async (t) => {
-    const { listened, exitedOnItsOwn } = await runListenerThread(
-      action.REMOVE_WRITE,
-      3000,
-      events.BOTH
-    )
+    const { listened, exited } = await runListenerThread(action.REMOVE_WRITE, 3000, events.BOTH)
 
     t.ok(listened, 'the thread listened')
-    t.absent(exitedOnItsOwn, 'still alive after 3 s')
+    t.absent(exited, 'still alive after 3 s')
   }
 )
 
 test('removing both listeners, read first, lets the thread exit', { skip: isCI }, async (t) => {
-  const { listened, exitedOnItsOwn } = await runListenerThread(
+  const { listened, exited } = await runListenerThread(
     action.REMOVE_READ_THEN_WRITE,
     15000,
     events.BOTH
   )
 
   t.ok(listened, 'the thread listened')
-  t.ok(exitedOnItsOwn, 'exited on its own')
+  t.ok(exited, 'exited on its own')
 })
 
 test('removing both listeners, write first, lets the thread exit', { skip: isCI }, async (t) => {
-  const { listened, exitedOnItsOwn } = await runListenerThread(
+  const { listened, exited } = await runListenerThread(
     action.REMOVE_WRITE_THEN_READ,
     15000,
     events.BOTH
   )
 
   t.ok(listened, 'the thread listened')
-  t.ok(exitedOnItsOwn, 'exited on its own')
+  t.ok(exited, 'exited on its own')
 })
 
 unhook()
@@ -276,5 +260,5 @@ async function runListenerThread(afterListening, ms, eventsListened = events.REA
     }
   )
 
-  return { listened: Atomics.load(state, slot.LISTENED) === 1, exitedOnItsOwn }
+  return { listened: Atomics.load(state, slot.LISTENED) === 1, exited: exitedOnItsOwn }
 }

@@ -283,9 +283,9 @@ export class GattCharacteristic extends EventEmitter<GattCharacteristicEventMap>
    *
    * A peripheral's refusal is a result, not a rejection: `status` is `PROTOCOL_ERROR` and
    * `protocolError` is the ATT error code, which `constants.gattProtocolError` names. Rejects if
-   * `value` is not a `Uint8Array` or exceeds 4 GiB, on an invalid `writeOption`, or after its
+   * `value` is not a `Uint8Array` or is 4 GiB or larger, on an invalid `writeOption`, or after its
    * service is destroyed (`"The object has been closed"`).
-   * @param value - Bytes to write, at most 4 GiB.
+   * @param value - Bytes to write, less than 4 GiB.
    * @param writeOption - One of `constants.writeOption`.
    */
   writeValueWithResultAsync(value: Uint8Array, writeOption?: number): Promise<GattWriteResult>
@@ -463,8 +463,8 @@ export class GattServiceProviderAdvertisingParameters {
   isDiscoverable: boolean
   /**
    * Service data bytes for the advertisement (`null` by default), copied in when set and out when
-   * read; setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of at
-   * most 4 GiB throws `TypeError` or `RangeError` without changing the value.
+   * read; setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of less
+   * than 4 GiB throws `TypeError` or `RangeError` without changing the value.
    */
   serviceData: Uint8Array | null
 }
@@ -514,7 +514,7 @@ export class GattLocalCharacteristicParameters {
   writeProtectionLevel: number
   /**
    * Static value for the characteristic (`null` by default), copied in when set and out when read;
-   * setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of at most 4 GiB
+   * setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of less than 4 GiB
    * throws `TypeError` or `RangeError` without changing the value.
    */
   staticValue: Uint8Array | null
@@ -827,7 +827,7 @@ export interface GattSessionEventMap extends EventMap {
    * Emitted when the session status changes. A listener keeps the process alive until it is
    * removed or the session is destroyed.
    */
-  sessionStatusChanged: [event: GattSessionStatusChanged]
+  sessionStatusChanged: [sessionStatusChanged: GattSessionStatusChanged]
   /**
    * Emitted when `session.maxPduSize` changes. A listener keeps the process alive until it is
    * removed or the session is destroyed.
@@ -1071,7 +1071,7 @@ export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
    * Emitted for each advertisement packet matching `advertisementFilter`, delivering a plain
    * snapshot copied on Windows' thread rather than a `BluetoothLEAdvertisement`.
    */
-  received: [event: BluetoothLEAdvertisementReceived]
+  received: [advertisementReceived: BluetoothLEAdvertisementReceived]
   /**
    * Emitted when WinRT stops the watcher (such as after `stop()`), carrying a
    * `constants.bluetoothError` code. Not emitted when stopped by `destroy()`.
