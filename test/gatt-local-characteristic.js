@@ -48,6 +48,38 @@ test('GattWriteRequest cannot be constructed directly', (t) => {
   t.exception.all(() => new GattWriteRequest(), /cannot be constructed directly/)
 })
 
+test('the request factory builds the request its args call for', (t) => {
+  const GattRequest = Object.getPrototypeOf(GattReadRequest)
+
+  t.is(Object.getPrototypeOf(GattWriteRequest), GattRequest, 'one base for both')
+
+  const read = GattRequest._from(
+    null,
+    1,
+    { offset: 2, length: 3, state: 0 },
+    GattReadRequestedEventArgs._from()
+  )
+
+  t.ok(read instanceof GattReadRequest)
+  t.absent(read instanceof GattWriteRequest)
+  t.is(read.offset, 2)
+  t.is(read.length, 3)
+
+  const value = new Uint8Array([4])
+  const write = GattRequest._from(
+    null,
+    5,
+    { offset: 6, value, option: 7, state: 0 },
+    GattWriteRequestedEventArgs._from()
+  )
+
+  t.ok(write instanceof GattWriteRequest)
+  t.absent(write instanceof GattReadRequest)
+  t.is(write.offset, 6)
+  t.is(write.value, value)
+  t.is(write.option, 7)
+})
+
 test('GattSubscribedClient cannot be constructed directly', (t) => {
   t.exception.all(() => new GattSubscribedClient(), /cannot be constructed directly/)
 })
