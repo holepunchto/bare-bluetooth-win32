@@ -16,7 +16,8 @@ export const connectionStatus: {
 
 /**
  * WinRT's `GattCommunicationStatus`, the `status` of `GattDeviceServicesResult`,
- * `GattCharacteristicsResult`, `GattReadResult`, and `GattWriteResult`.
+ * `GattCharacteristicsResult`, `GattReadResult`, `GattWriteResult`, and
+ * `GattClientNotificationResult`.
  */
 export const gattCommunicationStatus: {
   readonly SUCCESS: number
@@ -102,7 +103,8 @@ export const advertisementStatus: {
 
 /**
  * WinRT's `GattProtocolError` (the ATT error codes), the `protocolError` of a GATT result when
- * `status` is `gattCommunicationStatus.PROTOCOL_ERROR` and of
+ * `status` is `gattCommunicationStatus.PROTOCOL_ERROR`, of a `GattClientNotificationResult` when
+ * WinRT reports one, and of
  * `GattReadRequest.respondWithProtocolError()` and `GattWriteRequest.respondWithProtocolError()`.
  */
 export const gattProtocolError: {

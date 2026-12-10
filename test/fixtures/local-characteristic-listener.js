@@ -24,7 +24,9 @@ async function main() {
   const listened = {
     [events.READ]: ['readRequested'],
     [events.WRITE]: ['writeRequested'],
-    [events.BOTH]: ['readRequested', 'writeRequested']
+    [events.BOTH]: ['readRequested', 'writeRequested'],
+    [events.CLIENTS]: ['subscribedClientsChanged'],
+    [events.READ_CLIENTS]: ['readRequested', 'subscribedClientsChanged']
   }[Atomics.load(state, slot.EVENTS)]
 
   for (const name of listened) characteristic.on(name, onrequested)
@@ -60,6 +62,10 @@ async function main() {
 
     case action.REMOVE_WRITE:
       characteristic.off('writeRequested', onrequested)
+      break
+
+    case action.REMOVE_CLIENTS:
+      characteristic.off('subscribedClientsChanged', onrequested)
       break
 
     case action.REMOVE_WRITE_THEN_READ:

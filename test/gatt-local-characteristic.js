@@ -2,14 +2,23 @@
 const { test, hook } = require('brittle')
 const env = require('bare-env')
 const { runFixture } = require('./helpers/thread')
-const { slot, SLOTS, events, action, readParameters } = require('./helpers/local-characteristic')
+const {
+  slot,
+  SLOTS,
+  events,
+  action,
+  readParameters,
+  notifyParameters
+} = require('./helpers/local-characteristic')
 const {
   BluetoothAdapter,
   GattServiceProvider,
   GattReadRequestedEventArgs,
   GattReadRequest,
   GattWriteRequestedEventArgs,
-  GattWriteRequest
+  GattWriteRequest,
+  GattSubscribedClient,
+  GattClientNotificationResult
 } = require('..')
 
 const SERVICE = 'b4e6d3e0-5c8f-4d2b-af30-7e9c2d1f8053'
@@ -37,6 +46,14 @@ test('GattWriteRequestedEventArgs cannot be constructed directly', (t) => {
 
 test('GattWriteRequest cannot be constructed directly', (t) => {
   t.exception.all(() => new GattWriteRequest(), /cannot be constructed directly/)
+})
+
+test('GattSubscribedClient cannot be constructed directly', (t) => {
+  t.exception.all(() => new GattSubscribedClient(), /cannot be constructed directly/)
+})
+
+test('GattClientNotificationResult cannot be constructed directly', (t) => {
+  t.exception.all(() => new GattClientNotificationResult(), /cannot be constructed directly/)
 })
 
 test('the creation result and the service list give the same object', { skip: isCI }, async (t) => {
@@ -74,11 +91,12 @@ test('destroy can be called more than once', { skip: isCI }, async (t) => {
 
 test('Symbol.dispose destroys the characteristic', { skip: isCI }, async (t) => {
   const characteristic = await createCharacteristic()
+  const names = ['readRequested', 'writeRequested', 'subscribedClientsChanged']
 
-  characteristic.on('readRequested', () => {})
+  for (const name of names) characteristic.on(name, () => {})
   characteristic[Symbol.dispose]()
 
-  t.is(characteristic.listenerCount('readRequested'), 0)
+  for (const name of names) t.is(characteristic.listenerCount(name), 0, name)
 })
 
 test('after destroy, the getters stay readable', { skip: isCI }, async (t) => {
@@ -88,6 +106,61 @@ test('after destroy, the getters stay readable', { skip: isCI }, async (t) => {
 
   t.is(characteristic.uuid, READ)
   t.is(characteristic.characteristicProperties, readParameters().characteristicProperties)
+  t.is(characteristic.subscribedClients.length, 0)
+})
+
+test('subscribedClients is a frozen empty array without a client', { skip: isCI }, async (t) => {
+  const characteristic = await createCharacteristic(notifyParameters())
+  const clients = characteristic.subscribedClients
+
+  t.is(clients.length, 0)
+  t.ok(Object.isFrozen(clients))
+})
+
+test('notifyValueAsync with no client resolves an empty array', { skip: isCI }, async (t) => {
+  const characteristic = await createCharacteristic(notifyParameters())
+  const results = await characteristic.notifyValueAsync(new Uint8Array([1]))
+
+  t.is(results.length, 0)
+  t.ok(Object.isFrozen(results))
+})
+
+test('a notification result without a client carries null', { skip: isCI }, async (t) => {
+  const characteristic = await createCharacteristic(notifyParameters())
+
+  for (const subscribedClient of [null, undefined]) {
+    const results = await new Promise((resolve, reject) => {
+      characteristic._onnotified(
+        null,
+        { results: [{ subscribedClient, status: 3, protocolError: 14, bytesSent: 7 }] },
+        resolve,
+        reject
+      )
+    })
+
+    t.ok(results[0] instanceof GattClientNotificationResult)
+    t.is(results[0].subscribedClient, null)
+    t.is(results[0].status, 3)
+    t.is(results[0].protocolError, 14)
+    t.is(results[0].bytesSent, 7)
+  }
+})
+
+test('notifyValueAsync rejects a value that is not a Uint8Array', { skip: isCI }, async (t) => {
+  const characteristic = await createCharacteristic(notifyParameters())
+
+  await t.exception.all(characteristic.notifyValueAsync([1]), TypeError)
+})
+
+test('notifyValueAsync rejects a client of another type', { skip: isCI }, async (t) => {
+  const characteristic = await createCharacteristic(notifyParameters())
+
+  for (const subscribedClient of [{}, null]) {
+    await t.exception.all(
+      characteristic.notifyValueAsync(new Uint8Array([1]), subscribedClient),
+      TypeError
+    )
+  }
 })
 
 test('a readRequested listener keeps its thread alive', { skip: isCI }, async (t) => {
@@ -235,13 +308,98 @@ test('removing both listeners, write first, lets the thread exit', { skip: isCI 
   t.ok(exited, 'exited on its own')
 })
 
+test('a subscribedClientsChanged listener keeps its thread alive', { skip: isCI }, async (t) => {
+  const { listened, exited } = await runListenerThread(action.KEEP, 3000, events.CLIENTS)
+
+  t.ok(listened, 'the thread listened')
+  t.absent(exited, 'still alive after 3 s')
+})
+
+test(
+  'removing the last subscribedClientsChanged listener lets its thread exit',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exited } = await runListenerThread(action.REMOVE, 15000, events.CLIENTS)
+
+    t.ok(listened, 'the thread listened')
+    t.ok(exited, 'exited on its own')
+  }
+)
+
+test(
+  "destroying the characteristic lets a subscribedClientsChanged listener's thread exit",
+  { skip: isCI },
+  async (t) => {
+    const { listened, exited } = await runListenerThread(action.DESTROY, 15000, events.CLIENTS)
+
+    t.ok(listened, 'the thread listened')
+    t.ok(exited, 'exited on its own')
+  }
+)
+
+test(
+  "a collected characteristic's finalizer lets a subscribedClientsChanged listener's thread exit",
+  { skip: isCI },
+  async (t) => {
+    const { listened, exited } = await runListenerThread(action.COLLECT, 15000, events.CLIENTS)
+
+    t.ok(listened, 'the thread listened')
+    t.ok(exited, 'exited on its own')
+  }
+)
+
+test(
+  'a subscribedClientsChanged listener added after removeAllListeners() keeps its thread alive',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exited } = await runListenerThread(
+      action.ADD_AFTER_REMOVE_ALL,
+      3000,
+      events.CLIENTS
+    )
+
+    t.ok(listened, 'the thread listened')
+    t.absent(exited, 'still alive after 3 s')
+  }
+)
+
+test(
+  'removing the read listener keeps the thread alive for the subscribedClientsChanged listener',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exited } = await runListenerThread(
+      action.REMOVE_READ,
+      3000,
+      events.READ_CLIENTS
+    )
+
+    t.ok(listened, 'the thread listened')
+    t.absent(exited, 'still alive after 3 s')
+  }
+)
+
+test(
+  'removing the subscribedClientsChanged listener keeps the thread alive for the read listener',
+  { skip: isCI },
+  async (t) => {
+    const { listened, exited } = await runListenerThread(
+      action.REMOVE_CLIENTS,
+      3000,
+      events.READ_CLIENTS
+    )
+
+    t.ok(listened, 'the thread listened')
+    t.absent(exited, 'still alive after 3 s')
+  }
+)
+
 unhook()
 
-async function createCharacteristic() {
+async function createCharacteristic(parameters = readParameters()) {
   const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
   const { characteristic } = await serviceProvider.service.createCharacteristicAsync(
     READ,
-    readParameters()
+    parameters
   )
 
   return characteristic
