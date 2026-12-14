@@ -84,6 +84,18 @@ test('write args make a write request', (t) => {
   t.is(write.option, 7)
 })
 
+test('a request message names its event and makes its args', (t) => {
+  const read = GattRequest._requested({ write: false })
+
+  t.is(read.name, 'readRequested')
+  t.ok(read.args instanceof GattReadRequestedEventArgs)
+
+  const write = GattRequest._requested({ write: true })
+
+  t.is(write.name, 'writeRequested')
+  t.ok(write.args instanceof GattWriteRequestedEventArgs)
+})
+
 test('the request factory refuses other args', (t) => {
   for (const args of [null, undefined, {}]) {
     t.exception.all(
