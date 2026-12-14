@@ -48,11 +48,13 @@ test('GattWriteRequest cannot be constructed directly', (t) => {
   t.exception.all(() => new GattWriteRequest(), /cannot be constructed directly/)
 })
 
-test('the request factory builds the request its args call for', (t) => {
-  const GattRequest = Object.getPrototypeOf(GattReadRequest)
+const GattRequest = Object.getPrototypeOf(GattReadRequest)
 
-  t.is(Object.getPrototypeOf(GattWriteRequest), GattRequest, 'one base for both')
+test('the read and write requests share one base', (t) => {
+  t.is(Object.getPrototypeOf(GattWriteRequest), GattRequest)
+})
 
+test('read args make a read request', (t) => {
   const read = GattRequest._from(
     null,
     1,
@@ -64,7 +66,9 @@ test('the request factory builds the request its args call for', (t) => {
   t.absent(read instanceof GattWriteRequest)
   t.is(read.offset, 2)
   t.is(read.length, 3)
+})
 
+test('write args make a write request', (t) => {
   const value = new Uint8Array([4])
   const write = GattRequest._from(
     null,
@@ -78,6 +82,15 @@ test('the request factory builds the request its args call for', (t) => {
   t.is(write.offset, 6)
   t.is(write.value, value)
   t.is(write.option, 7)
+})
+
+test('the request factory refuses other args', (t) => {
+  for (const args of [null, undefined, {}]) {
+    t.exception.all(
+      () => GattRequest._from(null, 1, { offset: 0, length: 0, state: 0 }, args),
+      TypeError
+    )
+  }
 })
 
 test('GattSubscribedClient cannot be constructed directly', (t) => {
@@ -157,24 +170,29 @@ test('notifyValueAsync with no client resolves an empty array', { skip: isCI }, 
   t.ok(Object.isFrozen(results))
 })
 
-test('a notification result without a client carries null', { skip: isCI }, async (t) => {
-  const characteristic = await createCharacteristic(notifyParameters())
-
+test('a notification result without a client carries null', (t) => {
   for (const subscribedClient of [null, undefined]) {
-    const results = await new Promise((resolve, reject) => {
-      characteristic._onnotified(
-        null,
-        { results: [{ subscribedClient, status: 3, protocolError: 14, bytesSent: 7 }] },
-        resolve,
-        reject
-      )
+    const result = GattClientNotificationResult._from({
+      subscribedClient,
+      status: 3,
+      protocolError: 14,
+      bytesSent: 7
     })
 
-    t.ok(results[0] instanceof GattClientNotificationResult)
-    t.is(results[0].subscribedClient, null)
-    t.is(results[0].status, 3)
-    t.is(results[0].protocolError, 14)
-    t.is(results[0].bytesSent, 7)
+    t.ok(result instanceof GattClientNotificationResult)
+    t.is(result.subscribedClient, null)
+    t.is(result.status, 3)
+    t.is(result.protocolError, 14)
+    t.is(result.bytesSent, 7)
+  }
+})
+
+test('a notification result refuses a given client of another type', (t) => {
+  for (const subscribedClient of [null, {}, 0]) {
+    t.exception.all(
+      () => GattClientNotificationResult._from({ status: 0, bytesSent: 0 }, subscribedClient),
+      TypeError
+    )
   }
 })
 
