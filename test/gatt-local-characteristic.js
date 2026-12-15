@@ -54,13 +54,8 @@ test('the read and write requests share one base', (t) => {
   t.is(Object.getPrototypeOf(GattWriteRequest), GattRequest)
 })
 
-test('read args make a read request', (t) => {
-  const read = GattRequest._from(
-    null,
-    1,
-    { offset: 2, length: 3, state: 0 },
-    GattReadRequestedEventArgs._from()
-  )
+test('the read class makes a read request', (t) => {
+  const read = GattRequest._from(null, 1, { offset: 2, length: 3, state: 0 }, GattReadRequest)
 
   t.ok(read instanceof GattReadRequest)
   t.absent(read instanceof GattWriteRequest)
@@ -68,13 +63,13 @@ test('read args make a read request', (t) => {
   t.is(read.length, 3)
 })
 
-test('write args make a write request', (t) => {
+test('the write class makes a write request', (t) => {
   const value = new Uint8Array([4])
   const write = GattRequest._from(
     null,
     5,
     { offset: 6, value, option: 7, state: 0 },
-    GattWriteRequestedEventArgs._from()
+    GattWriteRequest
   )
 
   t.ok(write instanceof GattWriteRequest)
@@ -84,25 +79,18 @@ test('write args make a write request', (t) => {
   t.is(write.option, 7)
 })
 
-test('a request message names its event and makes its args', (t) => {
+test('a request message names its class, its event and makes its args', (t) => {
   const read = GattRequest._requested({ write: false })
 
+  t.is(read.Request, GattReadRequest)
   t.is(read.name, 'readRequested')
   t.ok(read.args instanceof GattReadRequestedEventArgs)
 
   const write = GattRequest._requested({ write: true })
 
+  t.is(write.Request, GattWriteRequest)
   t.is(write.name, 'writeRequested')
   t.ok(write.args instanceof GattWriteRequestedEventArgs)
-})
-
-test('the request factory refuses other args', (t) => {
-  for (const args of [null, undefined, {}]) {
-    t.exception.all(
-      () => GattRequest._from(null, 1, { offset: 0, length: 0, state: 0 }, args),
-      TypeError
-    )
-  }
 })
 
 test('GattSubscribedClient cannot be constructed directly', (t) => {
