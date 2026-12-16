@@ -79,13 +79,15 @@ test('the write class makes a write request', (t) => {
   t.is(write.option, 7)
 })
 
-test('a request message names its class, its event and makes its args', (t) => {
+test('a read request message names its class, its event and makes its args', (t) => {
   const read = GattRequest._requested({ write: false })
 
   t.is(read.Request, GattReadRequest)
   t.is(read.name, 'readRequested')
   t.ok(read.args instanceof GattReadRequestedEventArgs)
+})
 
+test('a write request message names its class, its event and makes its args', (t) => {
   const write = GattRequest._requested({ write: true })
 
   t.is(write.Request, GattWriteRequest)
