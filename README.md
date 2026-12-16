@@ -26,10 +26,12 @@ filter.advertisement.serviceUuids = [SERVICE_UUID]
 
 const watcher = new BluetoothLEAdvertisementWatcher(filter)
 
-watcher.on('received', async (event) => {
+watcher.on('received', async (advertisementReceived) => {
   watcher.destroy()
 
-  const device = await BluetoothLEDevice.fromBluetoothAddressAsync(event.bluetoothAddress)
+  const device = await BluetoothLEDevice.fromBluetoothAddressAsync(
+    advertisementReceived.bluetoothAddress
+  )
   if (device === null) return
 
   const { status, services } = await device.getGattServicesForUuidAsync(

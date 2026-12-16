@@ -16,7 +16,8 @@ export const connectionStatus: {
 
 /**
  * WinRT's `GattCommunicationStatus`, the `status` of `GattDeviceServicesResult`,
- * `GattCharacteristicsResult`, `GattReadResult`, and `GattWriteResult`.
+ * `GattCharacteristicsResult`, `GattReadResult`, `GattWriteResult`, and
+ * `GattClientNotificationResult`.
  */
 export const gattCommunicationStatus: {
   readonly SUCCESS: number
@@ -81,7 +82,7 @@ export const protectionLevel: {
   readonly ENCRYPTION_AND_AUTHENTICATION_REQUIRED: number
 }
 
-/** WinRT's `GattRequestState`, the `state` of `GattReadRequest`. */
+/** WinRT's `GattRequestState`, the `state` of `GattReadRequest` and `GattWriteRequest`. */
 export const requestState: {
   readonly PENDING: number
   readonly COMPLETED: number
@@ -102,8 +103,9 @@ export const advertisementStatus: {
 
 /**
  * WinRT's `GattProtocolError` (the ATT error codes), the `protocolError` of a GATT result when
- * `status` is `gattCommunicationStatus.PROTOCOL_ERROR` and of
- * `GattReadRequest.respondWithProtocolError()`.
+ * `status` is `gattCommunicationStatus.PROTOCOL_ERROR`, of a `GattClientNotificationResult` when
+ * WinRT reports one, and of
+ * `GattReadRequest.respondWithProtocolError()` and `GattWriteRequest.respondWithProtocolError()`.
  */
 export const gattProtocolError: {
   readonly INVALID_HANDLE: number

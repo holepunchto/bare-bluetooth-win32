@@ -283,9 +283,9 @@ export class GattCharacteristic extends EventEmitter<GattCharacteristicEventMap>
    *
    * A peripheral's refusal is a result, not a rejection: `status` is `PROTOCOL_ERROR` and
    * `protocolError` is the ATT error code, which `constants.gattProtocolError` names. Rejects if
-   * `value` is not a `Uint8Array` or exceeds 4 GiB, on an invalid `writeOption`, or after its
+   * `value` is not a `Uint8Array` or is 4 GiB or larger, on an invalid `writeOption`, or after its
    * service is destroyed (`"The object has been closed"`).
-   * @param value - Bytes to write, at most 4 GiB.
+   * @param value - Bytes to write, less than 4 GiB.
    * @param writeOption - One of `constants.writeOption`.
    */
   writeValueWithResultAsync(value: Uint8Array, writeOption?: number): Promise<GattWriteResult>
@@ -463,8 +463,8 @@ export class GattServiceProviderAdvertisingParameters {
   isDiscoverable: boolean
   /**
    * Service data bytes for the advertisement (`null` by default), copied in when set and out when
-   * read; setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of at
-   * most 4 GiB throws `TypeError` or `RangeError` without changing the value.
+   * read; setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of less
+   * than 4 GiB throws `TypeError` or `RangeError` without changing the value.
    */
   serviceData: Uint8Array | null
 }
@@ -514,7 +514,7 @@ export class GattLocalCharacteristicParameters {
   writeProtectionLevel: number
   /**
    * Static value for the characteristic (`null` by default), copied in when set and out when read;
-   * setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of at most 4 GiB
+   * setting `null` clears it. Setting anything other than `null` or a `Uint8Array` of less than 4 GiB
    * throws `TypeError` or `RangeError` without changing the value.
    */
   staticValue: Uint8Array | null
@@ -729,6 +729,45 @@ export class GattWriteRequest {
   respondWithProtocolError(protocolError: number): void
 }
 
+/**
+ * A client subscribed to a `GattLocalCharacteristic`'s notifications or indications, as WinRT's
+ * `GattSubscribedClient`. Obtained from `characteristic.subscribedClients` or a
+ * `GattClientNotificationResult`; cannot be constructed directly.
+ *
+ * Each read of `characteristic.subscribedClients` returns new objects: compare clients by what they
+ * do, not by identity. WinRT's `Session` and `MaxNotificationSizeChanged` are not exposed.
+ */
+export class GattSubscribedClient {
+  private constructor()
+
+  /** The largest value, in bytes, a notification to this client can carry; read from WinRT each time. */
+  readonly maxNotificationSize: number
+}
+
+/**
+ * The outcome of a notification to one client, as WinRT's `GattClientNotificationResult`, read once
+ * when `characteristic.notifyValueAsync()` completes. Cannot be constructed directly.
+ */
+export class GattClientNotificationResult {
+  private constructor()
+
+  /**
+   * The client notified. For `notifyValueAsync(value, subscribedClient)` this is the
+   * `subscribedClient` passed in; for `notifyValueAsync(value)` a new `GattSubscribedClient`, or
+   * `null` if Windows reports none.
+   */
+  readonly subscribedClient: GattSubscribedClient | null
+  /** The outcome of the notification, one of `constants.gattCommunicationStatus`. */
+  readonly status: number
+  /**
+   * The ATT error code, which `constants.gattProtocolError` names, when WinRT reports one;
+   * otherwise `undefined`.
+   */
+  readonly protocolError: number | undefined
+  /** The number of bytes Windows sent. */
+  readonly bytesSent: number
+}
+
 export interface GattLocalCharacteristicEventMap extends EventMap {
   /**
    * Emitted when a remote GATT client reads this characteristic; call `args.getRequestAsync()` and
@@ -741,10 +780,17 @@ export interface GattLocalCharacteristicEventMap extends EventMap {
    * Emitted when a remote GATT client writes this characteristic; call `args.getRequestAsync()` and
    * answer the request once. Adding the first listener subscribes to WinRT's `WriteRequested`
    * event and keeps the process alive until the last listener is removed, `destroy()` is called,
-   * or the characteristic is garbage-collected; `'readRequested'` and `'writeRequested'` listeners
-   * keep it alive independently.
+   * or the characteristic is garbage-collected; `'readRequested'`, `'writeRequested'` and
+   * `'subscribedClientsChanged'` listeners keep it alive independently.
    */
   writeRequested: [args: GattWriteRequestedEventArgs]
+  /**
+   * Emitted with no arguments when a client subscribes or unsubscribes; read
+   * `characteristic.subscribedClients` for the clients now subscribed. Adding the first listener
+   * subscribes to WinRT's `SubscribedClientsChanged` event and keeps the process alive until the
+   * last listener is removed, `destroy()` is called, or the characteristic is garbage-collected.
+   */
+  subscribedClientsChanged: []
 }
 
 /**
@@ -776,14 +822,48 @@ export class GattLocalCharacteristic extends EventEmitter<GattLocalCharacteristi
    * none was set.
    */
   readonly staticValue: Uint8Array | null
+  /**
+   * The clients subscribed to this characteristic's notifications or indications, read from WinRT
+   * each time as a frozen array of new `GattSubscribedClient` objects.
+   */
+  readonly subscribedClients: readonly GattSubscribedClient[]
 
   /**
-   * Unsubscribe from WinRT's `ReadRequested` and `WriteRequested`, remove `'readRequested'` and
-   * `'writeRequested'` listeners, turn both events off for good, and end its pending requests
+   * Send `value` to every subscribed client, as a notification or an indication depending on what
+   * each client subscribed to. Resolves to a frozen array with one result per client, whatever
+   * each result's `status`. A value longer than a client's `maxNotificationSize` is cut to that
+   * size: `bytesSent` says how much went out.
+   *
+   * Rejects if `value` is not a `Uint8Array` or is 4 GiB or larger, or if WinRT fails the operation.
+   * @param value - Bytes to send, less than 4 GiB.
+   */
+  notifyValueAsync(value: Uint8Array): Promise<readonly GattClientNotificationResult[]>
+  /**
+   * Send `value` to one subscribed client. Resolves to its result, whatever its `status`; the
+   * result's `subscribedClient` is the `subscribedClient` passed in. A value longer than its
+   * `maxNotificationSize` is cut to that size.
+   *
+   * Rejects if `value` is not a `Uint8Array` or is 4 GiB or larger, if `subscribedClient` is not a
+   * `GattSubscribedClient`, or if WinRT fails the operation: on Windows 11, a client that is no
+   * longer subscribed rejects with `0x8000000E`, and a client of another characteristic with
+   * `0x80070057`.
+   * @param value - Bytes to send, less than 4 GiB.
+   * @param subscribedClient - A client from `subscribedClients`.
+   */
+  notifyValueAsync(
+    value: Uint8Array,
+    subscribedClient: GattSubscribedClient
+  ): Promise<GattClientNotificationResult>
+
+  /**
+   * Unsubscribe from WinRT's `ReadRequested`, `WriteRequested` and `SubscribedClientsChanged`,
+   * remove `'readRequested'`, `'writeRequested'` and `'subscribedClientsChanged'` listeners, turn
+   * the three events off for good, and end its pending requests
    * (answering acquired reads and writes with response with `UNLIKELY_ERROR`, rejecting pending
    * `args.getRequestAsync()` promises, and releasing its native event resources so the process can
    * exit); a collected characteristic does the same.
-   * Getters remain readable afterwards.
+   * Getters remain readable afterwards, and `subscribedClients` and `notifyValueAsync()` keep
+   * working: the characteristic stays published.
    */
   destroy(): void
 
@@ -827,7 +907,7 @@ export interface GattSessionEventMap extends EventMap {
    * Emitted when the session status changes. A listener keeps the process alive until it is
    * removed or the session is destroyed.
    */
-  sessionStatusChanged: [event: GattSessionStatusChanged]
+  sessionStatusChanged: [sessionStatusChanged: GattSessionStatusChanged]
   /**
    * Emitted when `session.maxPduSize` changes. A listener keeps the process alive until it is
    * removed or the session is destroyed.
@@ -1071,7 +1151,7 @@ export interface BluetoothLEAdvertisementWatcherEventMap extends EventMap {
    * Emitted for each advertisement packet matching `advertisementFilter`, delivering a plain
    * snapshot copied on Windows' thread rather than a `BluetoothLEAdvertisement`.
    */
-  received: [event: BluetoothLEAdvertisementReceived]
+  received: [advertisementReceived: BluetoothLEAdvertisementReceived]
   /**
    * Emitted when WinRT stops the watcher (such as after `stop()`), carrying a
    * `constants.bluetoothError` code. Not emitted when stopped by `destroy()`.

@@ -12,7 +12,9 @@ const SLOTS = 4
 const events = {
   READ: 0,
   WRITE: 1,
-  BOTH: 2
+  BOTH: 2,
+  CLIENTS: 3,
+  READ_CLIENTS: 4
 }
 
 const action = {
@@ -22,10 +24,11 @@ const action = {
   COLLECT: 3, // drop everything and collect it
   ADD_AGAIN: 4, // remove the listener and add it again
   ADD_AFTER_REMOVE_ALL: 5, // removeAllListeners(), then add the listener again
-  REMOVE_READ: 6, // with both events: remove the read listener only
+  REMOVE_READ: 6, // with two events: remove the read listener only
   REMOVE_READ_THEN_WRITE: 7, // with both events: remove the read listener, then the write one
   REMOVE_WRITE_THEN_READ: 8, // with both events: remove the write listener, then the read one
-  REMOVE_WRITE: 9 // with both events: remove the write listener only
+  REMOVE_WRITE: 9, // with both events: remove the write listener only
+  REMOVE_CLIENTS: 10 // with reads and clients: remove the clients listener only
 }
 
 function readParameters() {
@@ -41,4 +44,19 @@ function readWriteParameters() {
   return parameters
 }
 
-module.exports = { slot, SLOTS, events, action, readParameters, readWriteParameters }
+function notifyParameters() {
+  const parameters = new GattLocalCharacteristicParameters()
+  parameters.characteristicProperties =
+    constants.characteristicProperties.READ | constants.characteristicProperties.NOTIFY
+  return parameters
+}
+
+module.exports = {
+  slot,
+  SLOTS,
+  events,
+  action,
+  readParameters,
+  readWriteParameters,
+  notifyParameters
+}
