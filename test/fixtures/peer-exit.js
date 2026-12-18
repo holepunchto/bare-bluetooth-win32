@@ -34,7 +34,7 @@ async function main() {
 
   serviceProvider.startAdvertising(advertisingParameters())
 
-  // Reachable until the thread is gone: a collected characteristic ends its requests.
-  globalThis.kept = { serviceProvider, characteristic }
+  // Reachable until the thread is gone: the provider keeps its service and characteristic.
+  globalThis.kept = serviceProvider
   Atomics.store(state, exitSlot.PUBLISHED, 1)
 }

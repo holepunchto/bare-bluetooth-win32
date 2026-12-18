@@ -20,10 +20,6 @@ const TICK_MS = 1000
 const properties = constants.characteristicProperties
 const started = Date.now()
 
-// Kept reachable for the whole run: a characteristic only its own listeners
-// refer to is collected, and its requests then fail.
-const kept = []
-
 main()
 
 async function main() {
@@ -42,7 +38,8 @@ async function main() {
   const indicate = await create(serviceProvider, INDICATE, properties.INDICATE)
   const refuse = await create(serviceProvider, REFUSE, properties.READ | properties.WRITE)
 
-  kept.push(serviceProvider, hello, store, indicate, refuse)
+  // Reachable for the whole run: the provider keeps its service and characteristics.
+  globalThis.provider = serviceProvider
 
   let reads = 0
   let stored = new Uint8Array(0)
