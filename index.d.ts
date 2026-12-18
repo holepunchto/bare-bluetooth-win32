@@ -949,7 +949,8 @@ export class GattSession extends EventEmitter<GattSessionEventMap> {
    *
    * Measured on Windows 11 with an iPad and a Windows 11 PC as peripherals:
    * `maintainConnection = true` did not bring the link up, and the link still dropped while it was
-   * set (after about 9 s idle with the iPad, about 20 s with the PC).
+   * set (after about 9 s idle with the iPad and about 20 s with the PC, where an idle link has
+   * lasted anywhere from 20 s to over a minute).
    */
   maintainConnection: boolean
   /**

@@ -130,10 +130,10 @@ test('Bare.exit() right after a session lookup started', { skip: address === nul
 })
 
 test(
-  'Bare.exit() with a session, its listeners and the connection kept',
-  { skip: address === null },
+  'Bare.exit() with an active session and its listeners',
+  { skip: address === null, timeout: 35000 },
   async (t) => {
-    await exitAfter(t, cases.SESSION, { pending: false })
+    await exitAfter(t, cases.SESSION, { pending: false, ms: 25000 })
   }
 )
 
@@ -205,9 +205,10 @@ test(
   }
 )
 
-async function exitAfter(t, which, { pending }) {
+async function exitAfter(t, which, { pending, ms }) {
   const { state, exitedOnItsOwn } = await runFixture(require.resolve('./fixtures/teardown'), {
     size: SLOTS,
+    ms,
     setup: (state) => Atomics.store(state, slot.CASE, which)
   })
 

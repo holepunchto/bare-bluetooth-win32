@@ -171,7 +171,25 @@ const start = {
     const session = await GattSession.fromDeviceIdAsync(device.bluetoothDeviceId)
     session.on('sessionStatusChanged', ignore)
     session.on('maxPduSizeChanged', ignore)
+    // Held at the exit as a request: it doesn't connect, the discovery below does.
     session.maintainConnection = true
+
+    const { status, services } = await device.getGattServicesAsync(constants.cacheMode.UNCACHED)
+    for (const service of services) service.destroy()
+
+    if (status !== constants.gattCommunicationStatus.SUCCESS) {
+      throw new Error('Service discovery failed: ' + status)
+    }
+
+    const deadline = Date.now() + 5000
+
+    while (session.sessionStatus !== constants.sessionStatus.ACTIVE && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+
+    if (session.sessionStatus !== constants.sessionStatus.ACTIVE) {
+      throw new Error('The session did not become active')
+    }
 
     return { work: null, keep: { device, session } }
   }
@@ -184,7 +202,8 @@ async function main() {
 
   try {
     started = await start[Atomics.load(state, slot.CASE)]()
-  } catch {
+  } catch (err) {
+    console.error('The setup failed:', err.message)
     Atomics.store(state, slot.FAILED, 1)
     Bare.exit()
     return
