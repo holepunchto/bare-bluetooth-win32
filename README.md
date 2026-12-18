@@ -85,7 +85,32 @@ bare-make install
 npm test
 ```
 
-The device tests that need a connectable peripheral run when `BARE_BLUETOOTH_TEST_ADDRESS` holds its address in hex, and are skipped otherwise. The characteristic tests expect the peripheral to run the test GATT server (service `a3f5c2d0-4b7e-4c1a-9e2f-6d8b1c0e7f42`).
+The device tests that need a connectable peripheral run when `BARE_BLUETOOTH_TEST_ADDRESS` holds its address in hex, and are skipped otherwise. The peripheral is a second Windows machine running the test peripheral. Both machines need a checkout of this repository, built as in Building above: the published package leaves the tests out. On the second machine:
+
+```console
+bare test/peer/peripheral.js
+```
+
+Windows changes the address it advertises from every few minutes; on the first machine, `bare test/peer/address.js` prints the current one, 12 hex digits. In `cmd.exe`, with the digits it printed:
+
+```console
+set BARE_BLUETOOTH_TEST_ADDRESS=a1b2c3d4e5f6
+npm test
+```
+
+The two-machine suite tests this addon as a GATT server, with a client on a second Windows machine (both with a checkout, as above): reads, writes, refusals, a long write, held requests, notifications and indications, and a thread that exits with a request it holds. It isn't part of `npm test`. On the first machine:
+
+```console
+bare test/peer/server.js
+```
+
+and once it says it is advertising, on the second:
+
+```console
+bare test/peer/client.js
+```
+
+Both must pass.
 
 The teardown tests start each kind of WinRT work on its own thread and exit Bare right away: the thread must exit on its own and the test process survive. For the cases that start an operation, the test also checks that JS hadn't seen it settle when Bare exited (it may have ended natively already); the two-machine suite holds a request through the exit. Only the adapter case runs without a radio; the others need one, and the remote cases the peripheral.
 
