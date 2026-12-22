@@ -293,6 +293,19 @@ test('a retained service or characteristic keeps its provider', { skip: isCI }, 
   t.is(characteristic.kept.uuid, READ)
 })
 
+test('a provider keeps its characteristics, with their listeners', { skip: isCI }, async (t) => {
+  const { kept, characteristic } = await listening()
+  t.teardown(() => characteristic.deref()?.destroy())
+
+  await settle()
+
+  const [listed] = kept.service.characteristics
+
+  t.ok(characteristic.deref(), 'the characteristic is kept')
+  t.is(listed, characteristic.deref(), 'the service lists the same object')
+  t.is(listed.listenerCount('readRequested'), 1, 'with its listener')
+})
+
 test('GattServiceProviderAdvertisingParameters starts from WinRT defaults', (t) => {
   const parameters = new GattServiceProviderAdvertisingParameters()
 
@@ -575,6 +588,18 @@ async function retained(keep) {
     keep === 'service' ? serviceProvider.service : keep === 'characteristic' ? characteristic : null
 
   return { kept, provider: new WeakRef(serviceProvider) }
+}
+
+async function listening() {
+  const { serviceProvider } = await GattServiceProvider.createAsync(SERVICE)
+  const { characteristic } = await serviceProvider.service.createCharacteristicAsync(
+    READ,
+    parametersFor(characteristicProperties.READ)
+  )
+
+  characteristic.on('readRequested', () => {})
+
+  return { kept: serviceProvider, characteristic: new WeakRef(characteristic) }
 }
 
 async function settle() {

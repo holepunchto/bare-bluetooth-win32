@@ -383,7 +383,9 @@ export interface GattServiceProviderEventMap extends EventMap {
  *
  * Advertising keeps the process alive from a successful `startAdvertising()` until a successful
  * `stopAdvertising()` or `destroy()`, with or without listeners; an aborted advertisement keeps it
- * alive too, until you stop it.
+ * alive too, until you stop it. It does not keep the provider reachable: keep a reference to the
+ * provider, its service or one of its characteristics while it serves, or the collector takes them
+ * together and the advertisement stops.
  */
 export class GattServiceProvider extends EventEmitter<GattServiceProviderEventMap> {
   private constructor()
@@ -524,7 +526,7 @@ export class GattLocalCharacteristicParameters {
  * A local GATT service of a `GattServiceProvider`, as WinRT's `GattLocalService`. Obtained from
  * `serviceProvider.service`; cannot be constructed directly.
  *
- * A service keeps its `GattServiceProvider` alive.
+ * A service keeps its `GattServiceProvider` and its characteristics alive.
  */
 export class GattLocalService {
   private constructor()
@@ -799,9 +801,9 @@ export interface GattLocalCharacteristicEventMap extends EventMap {
  * constructed directly.
  *
  * `service.createCharacteristicAsync()` and `service.characteristics` return the same
- * `GattLocalCharacteristic` object for a characteristic while it remains reachable, so one listener
- * set answers each request. A characteristic keeps its `GattLocalService` (and its
- * `GattServiceProvider`) alive.
+ * `GattLocalCharacteristic` object for a characteristic, so one listener set answers each request.
+ * A characteristic keeps its `GattLocalService` (and its `GattServiceProvider`) alive, and the
+ * service keeps its characteristics: they are collected together once none of them is reachable.
  */
 export class GattLocalCharacteristic extends EventEmitter<GattLocalCharacteristicEventMap> {
   private constructor()
@@ -947,7 +949,8 @@ export class GattSession extends EventEmitter<GattSessionEventMap> {
    *
    * Measured on Windows 11 with an iPad and a Windows 11 PC as peripherals:
    * `maintainConnection = true` did not bring the link up, and the link still dropped while it was
-   * set (after about 9 s idle with the iPad, about 20 s with the PC).
+   * set (after about 9 s idle with the iPad and about 20 s with the PC, where an idle link has
+   * lasted anywhere from 20 s to over a minute).
    */
   maintainConnection: boolean
   /**
