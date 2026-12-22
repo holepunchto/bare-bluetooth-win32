@@ -34,11 +34,11 @@ const CHURN_MS = 60000
 const SCAN_MS = 30000
 
 test('Bare.exit() right after an adapter lookup started', async (t) => {
-  await exitAfter(t, cases.ADAPTER_LOOKUP, { pending: true })
+  await exitAfter(t, cases.ADAPTER_LOOKUP)
 })
 
 test('Bare.exit() right after a radio lookup started', { skip: isCI }, async (t) => {
-  await exitAfter(t, cases.RADIO_LOOKUP, { pending: true })
+  await exitAfter(t, cases.RADIO_LOOKUP)
 })
 
 test('Bare.exit() with a radio state listener', { skip: isCI }, async (t) => {
@@ -50,14 +50,14 @@ test('Bare.exit() with a started watcher and its listeners', { skip: isCI }, asy
 })
 
 test('Bare.exit() right after a provider creation started', { skip: isCI }, async (t) => {
-  await exitAfter(t, cases.PROVIDER_CREATION, { pending: true })
+  await exitAfter(t, cases.PROVIDER_CREATION)
 })
 
 test(
   'Bare.exit() right after a local characteristic creation started',
   { skip: isCI },
   async (t) => {
-    await exitAfter(t, cases.CHARACTERISTIC_CREATION, { pending: true })
+    await exitAfter(t, cases.CHARACTERISTIC_CREATION)
   }
 )
 
@@ -74,7 +74,7 @@ test(
 )
 
 test('Bare.exit() right after a notification started', { skip: isCI }, async (t) => {
-  await exitAfter(t, cases.NOTIFICATION, { pending: true })
+  await exitAfter(t, cases.NOTIFICATION)
 })
 
 test('Bare.exit() right after destroying live objects', { skip: isCI }, async (t) => {
@@ -82,14 +82,14 @@ test('Bare.exit() right after destroying live objects', { skip: isCI }, async (t
 })
 
 test('Bare.exit() right after a device lookup started', { skip: address === null }, async (t) => {
-  await exitAfter(t, cases.DEVICE_LOOKUP, { pending: true })
+  await exitAfter(t, cases.DEVICE_LOOKUP)
 })
 
 test(
   'Bare.exit() right after an uncached service discovery started',
   { skip: address === null },
   async (t) => {
-    await exitAfter(t, cases.SERVICE_DISCOVERY, { pending: true })
+    await exitAfter(t, cases.SERVICE_DISCOVERY)
   }
 )
 
@@ -97,23 +97,23 @@ test(
   'Bare.exit() right after an uncached characteristic discovery started',
   { skip: address === null },
   async (t) => {
-    await exitAfter(t, cases.CHARACTERISTIC_DISCOVERY, { pending: true })
+    await exitAfter(t, cases.CHARACTERISTIC_DISCOVERY)
   }
 )
 
 test('Bare.exit() right after a read started', { skip: address === null }, async (t) => {
-  await exitAfter(t, cases.READ, { pending: true })
+  await exitAfter(t, cases.READ)
 })
 
 test('Bare.exit() right after a write started', { skip: address === null }, async (t) => {
-  await exitAfter(t, cases.WRITE, { pending: true })
+  await exitAfter(t, cases.WRITE)
 })
 
 test(
   'Bare.exit() right after a descriptor write started',
   { skip: address === null },
   async (t) => {
-    await exitAfter(t, cases.CCCD_WRITE, { pending: true })
+    await exitAfter(t, cases.CCCD_WRITE)
   }
 )
 
@@ -121,12 +121,12 @@ test(
   'Bare.exit() with a valueChanged listener and a read started',
   { skip: address === null },
   async (t) => {
-    await exitAfter(t, cases.VALUE_CHANGED, { pending: true })
+    await exitAfter(t, cases.VALUE_CHANGED)
   }
 )
 
 test('Bare.exit() right after a session lookup started', { skip: address === null }, async (t) => {
-  await exitAfter(t, cases.SESSION_LOOKUP, { pending: true })
+  await exitAfter(t, cases.SESSION_LOOKUP)
 })
 
 test(
@@ -205,7 +205,7 @@ test(
   }
 )
 
-async function exitAfter(t, which, { pending, ms }) {
+async function exitAfter(t, which, { pending = true, ms } = {}) {
   const { state, exitedOnItsOwn } = await runFixture(require.resolve('./fixtures/teardown'), {
     size: SLOTS,
     ms,
